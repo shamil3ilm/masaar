@@ -42,4 +42,3 @@ final class MoneyFormatter
         return rtrim(rtrim(number_format((float) ($percent ?? 0), 2, '.', ''), '0'), '.').'%';
     }
 }
-

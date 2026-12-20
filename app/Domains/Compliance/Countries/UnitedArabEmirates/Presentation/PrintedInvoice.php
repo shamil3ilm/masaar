@@ -98,7 +98,7 @@ final class PrintedInvoice
         $status = $invoice->exists ? $this->status($invoice) : self::REQUIRED;
         $uuid = $invoice->exists ? $this->documents->outboundFor((string) $invoice->org_id, (string) $invoice->id)?->document_uuid : null;
         $foreign = $document->taxCurrency !== null;
-        $money = fn (?string $amount, ?string $currency = null): string => MoneyFormatter::format($amount ?? 0, $currency ?? $document->currency, thousandsSeparator: false);
+        $money = fn (?string $amount, ?string $currency = null): string => MoneyFormatter::format($amount ?? 0, $currency ?? $document->currency);
         $lineIds = $invoice->lines->values()->map(fn ($line): string => (string) $line->id)->all();
 
         return [

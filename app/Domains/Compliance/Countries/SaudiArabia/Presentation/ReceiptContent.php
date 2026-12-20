@@ -19,6 +19,7 @@ use App\Domains\Invoice\Support\PrintedAmounts;
 use App\Domains\Invoice\Support\UnitCode;
 use App\Domains\Organization\Models\Organization;
 use App\Domains\Organization\Services\PrintPreferences;
+use App\Support\MoneyFormatter;
 use BackedEnum;
 
 /**
@@ -210,7 +211,7 @@ class ReceiptContent
         $rows[] = new ReceiptRow(new PrintLabel('VAT', 'مجموع ضريبة القيمة المضافة'), $this->money($invoice, $invoice->tax_amount));
 
         if ($inSar) {
-            $rows[] = new ReceiptRow(new PrintLabel('VAT (SAR)', 'ضريبة القيمة المضافة بالريال'), number_format(round((float) $invoice->tax_amount * (float) $invoice->exchange_rate, 2), 2).' SAR');
+            $rows[] = new ReceiptRow(new PrintLabel('VAT (SAR)', 'ضريبة القيمة المضافة بالريال'), MoneyFormatter::format(round((float) $invoice->tax_amount * (float) $invoice->exchange_rate, 2), 'SAR'));
         }
 
         $prepayments = PrintedAmounts::prepayments($invoice);
@@ -239,7 +240,7 @@ class ReceiptContent
 
     private function money(Invoice $invoice, mixed $amount): string
     {
-        return number_format((float) ($amount ?? 0), 2).' '.$invoice->currency;
+        return MoneyFormatter::format($amount, $invoice->currency);
     }
 
     /**

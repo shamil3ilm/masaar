@@ -29,4 +29,3 @@ class MoneyFormatterTest extends TestCase
         $this->assertSame('7.5%', MoneyFormatter::percent(7.5));
     }
 }
-

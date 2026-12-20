@@ -9,6 +9,7 @@ use App\Domains\Compliance\Engine\DTOs\ReceiptRow;
 use App\Domains\Invoice\Models\InsuranceSplit;
 use App\Domains\Invoice\Models\Invoice;
 use App\Domains\Invoice\Support\DisbursementLines;
+use App\Support\MoneyFormatter;
 
 /**
  * What a printed Saudi invoice says about the sale beyond its lines: that
@@ -65,7 +66,7 @@ final class PrintedTerms
     {
         $total = DisbursementLines::total($invoice->lines);
 
-        return bccomp($total, '0', 2) === 0 ? null : number_format((float) $total, 2, '.', ',').' '.$invoice->currency;
+        return bccomp($total, '0', 2) === 0 ? null : MoneyFormatter::format($total, $invoice->currency);
     }
 
     /**
@@ -73,7 +74,7 @@ final class PrintedTerms
      */
     private static function split(Invoice $invoice, InsuranceSplit $split): array
     {
-        $money = fn (mixed $amount): string => number_format((float) $amount, 2).' '.$split->currency;
+        $money = fn (mixed $amount): string => MoneyFormatter::format($amount, $split->currency);
         // A re-bill is the patient's own invoice, to the patient: the
         // references alone.
         $shares = match ($invoice->split_role) {
