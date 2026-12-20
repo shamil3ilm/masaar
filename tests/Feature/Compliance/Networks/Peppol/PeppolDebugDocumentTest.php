@@ -69,12 +69,12 @@ class PeppolDebugDocumentTest extends TestCase
             '--xml' => true,
             '--raw' => true,
         ])
-            ->expectsOutputToContain('Peppol / UAE Document Diagnostics')
+            ->expectsOutputToContain('Peppol Document Diagnostics')
             ->expectsOutputToContain('Gulf Enterprise UAE LLC')
             ->expectsOutputToContain('0184:100456789000003')
             ->expectsOutputToContain('FTA-REF-554433')
             ->expectsOutputToContain('Event Lifecycle History')
-            ->expectsOutputToContain('Formatted PINT AE XML Payload')
+            ->expectsOutputToContain('Formatted Peppol XML Payload')
             ->assertSuccessful();
     }
 }

@@ -16,7 +16,7 @@ class UnifiedComplianceStatusTest extends TestCase
     use MakesInvoices;
     use RefreshDatabase;
 
-    public function test_unified_compliance_status_endpoint_resolves_for_invoice(): void
+    public function test_compliance_status_resolves_for_invoice(): void
     {
         $org = Organization::create([
             'name' => 'Saudi Tech Establishment',

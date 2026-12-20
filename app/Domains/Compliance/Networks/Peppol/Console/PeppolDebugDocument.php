@@ -8,20 +8,20 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Inspect a Peppol / UAE PINT AE document, transmission status, and event audit history.
+ * Inspect a Peppol document, transmission status, and event audit history.
  *
  * Provides a comprehensive diagnostic view for developers and operators
- * troubleshooting UAE FTA Peppol transmissions, ASP rejections, or XML payloads.
+ * troubleshooting Peppol transmissions, ASP rejections, or XML payloads.
  */
 class PeppolDebugDocument extends Command
 {
     protected $signature = 'peppol:debug-document
                             {document : The invoice UUID, invoice number, Peppol document UUID, or ASP message ID}
-                            {--xml : Dump the formatted PINT AE UBL 2.1 XML}
+                            {--xml : Dump the formatted UBL 2.1 XML}
                             {--events : Dump the complete event lifecycle and callback history}
                             {--raw : Dump raw error payloads and provider metadata}';
 
-    protected $description = 'Inspect a Peppol / UAE document, its transmission status, and event history';
+    protected $description = 'Inspect a Peppol document, its transmission status, and event history';
 
     public function handle(): int
     {
@@ -57,7 +57,7 @@ class PeppolDebugDocument extends Command
 
         $direction = strtoupper((string) $doc->direction) === 'OUT' ? 'OUTBOUND (SENT)' : 'INBOUND (RECEIVED)';
 
-        $this->info("=== Peppol / UAE Document Diagnostics: {$doc->id} ===");
+        $this->info("=== Peppol Document Diagnostics: {$doc->id} ===");
         $this->table(
             ['Property', 'Value'],
             [
@@ -88,7 +88,7 @@ class PeppolDebugDocument extends Command
 
         if ($events->isNotEmpty() && $this->option('events')) {
             $this->line('');
-            $this->info("--- Event Lifecycle History (".count($events)." event(s)) ---");
+            $this->info('--- Event Lifecycle History ('.count($events).' event(s)) ---');
             $rows = [];
             foreach ($events as $event) {
                 $errors = ! empty($event->errors) ? (string) $event->errors : 'None';
@@ -116,7 +116,7 @@ class PeppolDebugDocument extends Command
             $this->line('');
             $xml = $doc->xml;
             if (filled($xml)) {
-                $this->info('--- Formatted PINT AE XML Payload ---');
+                $this->info('--- Formatted Peppol XML Payload ---');
                 $dom = new \DOMDocument;
                 $dom->preserveWhiteSpace = false;
                 $dom->formatOutput = true;

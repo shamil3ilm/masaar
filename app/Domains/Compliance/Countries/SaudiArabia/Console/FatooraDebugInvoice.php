@@ -50,7 +50,7 @@ class FatooraDebugInvoice extends Command
         $pih = DB::table('hash_chain_history')->where('invoice_id', $invoice->id)->value('previous_hash');
         if ($pih === null && ! empty($invoice->signed_xml)) {
             try {
-                $dom = new \DOMDocument();
+                $dom = new \DOMDocument;
                 $prevErrors = libxml_use_internal_errors(true);
                 if ($dom->loadXML((string) $invoice->signed_xml)) {
                     $xpath = new \DOMXPath($dom);
@@ -92,7 +92,7 @@ class FatooraDebugInvoice extends Command
 
         if ($submissions->isNotEmpty()) {
             $this->line('');
-            $this->info("--- Submission History (".count($submissions)." attempt(s)) ---");
+            $this->info('--- Submission History ('.count($submissions).' attempt(s)) ---');
             $rows = [];
             foreach ($submissions as $sub) {
                 $status = $sub->clearance_status ?? $sub->reporting_status ?? $sub->state ?? 'UNKNOWN';

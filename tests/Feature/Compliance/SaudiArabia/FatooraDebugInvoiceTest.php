@@ -89,4 +89,3 @@ class FatooraDebugInvoiceTest extends TestCase
             ->assertSuccessful();
     }
 }
-

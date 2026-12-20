@@ -60,7 +60,7 @@ class UnifiedInvoiceIssuingTest extends TestCase
         ]);
     }
 
-    public function test_unified_issue_endpoint_rejects_already_issued_invoice(): void
+    public function test_issue_endpoint_rejects_issued_invoice(): void
     {
         $org = Organization::create([
             'name' => 'Al Amal Tech LLC',

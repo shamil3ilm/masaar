@@ -23,19 +23,18 @@ class InvoiceComplianceStatus
     /**
      * Resolve the normalized compliance status for an invoice.
      *
-     * @param  object  $invoice
-     * @param  Organization  $organization
      * @return array<string, mixed>
      */
     public function statusFor(object $invoice, Organization $organization): array
     {
-        $country = strtoupper((string) ($organization->country ?? 'SA'));
+        $country = strtoupper((string) ($organization->country ?? ''));
         $jurisdiction = $this->jurisdictions->forOrganization($organization);
         $system = $jurisdiction->filingSystem();
+        $systemKey = strtolower($system);
 
-        $compliance = match ($country) {
-            'SA' => $this->saudiStatus($invoice, $system),
-            'AE' => $this->uaeStatus($invoice, $system),
+        $compliance = match (true) {
+            str_contains($systemKey, 'zatca') => $this->zatcaStatus($invoice, $system),
+            str_contains($systemKey, 'peppol') => $this->peppolStatus($invoice, $system),
             default => $this->genericStatus($invoice, $system),
         };
 
@@ -51,7 +50,7 @@ class InvoiceComplianceStatus
     /**
      * @return array<string, mixed>
      */
-    private function saudiStatus(object $invoice, string $system): array
+    private function zatcaStatus(object $invoice, string $system): array
     {
         $sub = DB::table('invoice_submissions')
             ->where('invoice_id', $invoice->id)
@@ -91,7 +90,7 @@ class InvoiceComplianceStatus
     /**
      * @return array<string, mixed>
      */
-    private function uaeStatus(object $invoice, string $system): array
+    private function peppolStatus(object $invoice, string $system): array
     {
         $doc = DB::table('peppol_documents')
             ->where('invoice_id', $invoice->id)
