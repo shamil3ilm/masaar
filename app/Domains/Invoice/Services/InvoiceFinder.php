@@ -63,8 +63,11 @@ class InvoiceFinder
     }
 
     /**
-     * Keyset / cursor pagination: seeks in O(log M) index time regardless of page depth,
-     * avoiding O(M) offset table scans on large multi-tenant collections.
+     * Cursor pagination ordered by created_at DESC, id DESC, backed by the
+     * composite index invoices_org_created_id_idx (org_id, created_at, id).
+     *
+     * Note: Keyset::page() in InvoiceController::index() uses
+     * invoices_sync_order_index (org_id, updated_at, id) for updated_at walks.
      */
     public function cursorPaginate(?string $organizationId, ?string $status, int $perPage, ?CarbonInterface $since = null, ?Cursor $cursor = null): CursorPaginator
     {
