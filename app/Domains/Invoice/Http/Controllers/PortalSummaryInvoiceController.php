@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
+use App\Domains\Invoice\Http\Requests\StorePortalDeliveryNoteRequest;
+use App\Domains\Invoice\Http\Requests\StorePortalSummaryInvoiceRequest;
 use App\Domains\Invoice\Services\SummaryInvoices;
 use App\Domains\Organization\Http\Middleware\PortalTenant;
 use App\Domains\Organization\Services\TenantResolver;
@@ -46,12 +48,10 @@ class PortalSummaryInvoiceController extends Controller
         ]);
     }
 
-    public function storeNote(Request $request): RedirectResponse
+    public function storeNote(StorePortalDeliveryNoteRequest $request): RedirectResponse
     {
         $organization = $this->tenant->getOrganization() ?? abort(404);
-        // The form's blank rows are not lines.
-        $request->merge(['lines' => array_values(array_filter((array) $request->input('lines', []), fn (mixed $line): bool => is_array($line) && filled($line['description'] ?? null)))]);
-        $note = $this->summaries->record($organization, $request->validate($this->summaries->noteRules($organization)));
+        $note = $this->summaries->record($organization, $request->validated());
 
         return redirect()->route('portal.summaries.index')->with('success', __('Delivery note :number recorded.', ['number' => $note->number]));
     }
@@ -70,13 +70,9 @@ class PortalSummaryInvoiceController extends Controller
     }
 
     /** Draft the summary for a customer's month and open it, to check and issue. */
-    public function store(Request $request): RedirectResponse
+    public function store(StorePortalSummaryInvoiceRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'customer_id' => ['required', 'uuid'],
-            'month' => ['required', 'date'],
-            'issue_date' => ['nullable', 'date'],
-        ]);
+        $validated = $request->validated();
         $organization = $this->tenant->getOrganization() ?? abort(404);
         $from = CarbonImmutable::parse($validated['month'])->startOfMonth();
         $issueDate = isset($validated['issue_date']) ? CarbonImmutable::parse($validated['issue_date']) : CarbonImmutable::today();

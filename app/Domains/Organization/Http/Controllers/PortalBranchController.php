@@ -8,6 +8,7 @@ use App\Domains\Compliance\Engine\Services\JurisdictionResolver;
 use App\Domains\Invoice\Enums\PaperSize;
 use App\Domains\Organization\Http\Concerns\ResolvesPortalOrganization;
 use App\Domains\Organization\Http\Requests\AssignBranchPeopleRequest;
+use App\Domains\Organization\Http\Requests\UpdatePortalBranchRequest;
 use App\Domains\Organization\Models\Organization;
 use App\Domains\Organization\Services\BranchAccess;
 use App\Domains\Organization\Services\BranchService;
@@ -18,7 +19,6 @@ use App\Http\Controllers\Controller;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -34,15 +34,6 @@ use Illuminate\View\View;
 class PortalBranchController extends Controller
 {
     use ResolvesPortalOrganization;
-
-    /** The address fields a branch keeps, and the widths its columns hold. */
-    private const ADDRESS = [
-        'street' => 255,
-        'building_number' => 4,
-        'district' => 100,
-        'city' => 100,
-        'postal_code' => 5,
-    ];
 
     public function __construct(
         private readonly TenantResolver $tenant,
@@ -84,13 +75,13 @@ class PortalBranchController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(UpdatePortalBranchRequest $request): RedirectResponse
     {
         $organization = $this->organization($request);
 
         try {
             $branch = $this->branches->create($organization, [
-                ...$this->validated($request, $organization),
+                ...$request->branchData(),
                 'country_code' => (string) ($organization->country ?: $this->jurisdictions->forRules($organization)->code()),
             ]);
         } catch (DomainException $e) {
@@ -121,19 +112,15 @@ class PortalBranchController extends Controller
         ]);
     }
 
-    public function update(Request $request, string $branchId): RedirectResponse
+    public function update(UpdatePortalBranchRequest $request, string $branchId): RedirectResponse
     {
         $organization = $this->organization($request);
         $organizationId = (string) $organization->id;
         $branch = $this->branches->find($organizationId, $branchId) ?? abort(404);
 
-        $printing = $request->validate([
-            'paper' => ['nullable', Rule::enum(PaperSize::class)],
-            'dpi' => ['nullable', 'integer', 'between:100,600'],
-            'dots' => ['nullable', 'integer', 'between:64,1280', 'multiple_of:8'],
-        ]);
+        $printing = $request->validated();
 
-        $this->branches->update($branch, $this->validated($request, $organization));
+        $this->branches->update($branch, $request->branchData());
         $actorId = (string) $request->user()?->id;
         $this->printing->setBranchPaper($organizationId, $branchId, PaperSize::tryFrom((string) ($printing['paper'] ?? '')), $actorId);
         $this->printing->setReceiptPrinter(
@@ -169,51 +156,6 @@ class PortalBranchController extends Controller
         }
 
         return redirect()->route('portal.branches.edit', $branchId)->with('success', __('Who works at this branch is saved.'));
-    }
-
-    /**
-     * The branch's names and address, checked as the organization's country
-     * checks a seller's address, and no wider than the branch's columns.
-     *
-     * @return array<string, mixed>
-     */
-    private function validated(Request $request, Organization $organization): array
-    {
-        $country = $this->jurisdictions->forRules($organization)->sellerRules();
-        $seller = $country->rules(complete: true);
-        $rules = [
-            'name' => ['required', 'string', 'max:255'],
-            'name_ar' => ['nullable', 'string', 'max:255'],
-            'additional_number' => ['nullable', 'string', 'regex:/^\d{4}$/'],
-        ];
-
-        foreach (self::ADDRESS as $field => $width) {
-            $rules[$field] = [...($seller[$field] ?? ['nullable', 'string']), 'max:'.$width];
-        }
-
-        // The branch's own commercial registration, where it has one and the
-        // country's seller has one: what the branch's documents then carry.
-        if (array_key_exists('cr_number', $seller)) {
-            $rules['cr_number'] = ['nullable', 'string', 'regex:/^[A-Za-z0-9]{1,50}$/'];
-        }
-
-        // Where the country reports sales by region, the branch names its own.
-        if ($country->branchRegions() !== []) {
-            $rules['emirate'] = ['required', 'string', Rule::in(array_keys($country->branchRegions()))];
-        }
-
-        $validated = $request->validate($rules, [
-            ...$country->messages(),
-            'additional_number.regex' => __('The additional number is 4 digits.'),
-        ]);
-
-        // The columns hold no null: a part of the address the country does
-        // not use is kept empty.
-        foreach (array_keys(self::ADDRESS) as $field) {
-            $validated[$field] = (string) ($validated[$field] ?? '');
-        }
-
-        return $validated;
     }
 
     private function organization(Request $request): Organization

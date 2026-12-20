@@ -8,6 +8,7 @@ use App\Domains\Compliance\Engine\Contracts\LanguageRules;
 use App\Domains\Compliance\Engine\Contracts\VatTreatments;
 use App\Domains\Compliance\Engine\Services\JurisdictionResolver;
 use App\Domains\Invoice\Exceptions\RecordInUseException;
+use App\Domains\Invoice\Http\Requests\SavePortalProductRequest;
 use App\Domains\Invoice\Models\Product;
 use App\Domains\Invoice\Services\Catalogue;
 use App\Domains\Invoice\Services\CatalogueRemoval;
@@ -73,7 +74,7 @@ class PortalProductController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(SavePortalProductRequest $request): RedirectResponse
     {
         $organizationId = $this->portalOrganizationId($request);
 
@@ -96,12 +97,12 @@ class PortalProductController extends Controller
         ]);
     }
 
-    public function update(Request $request, string $productId): RedirectResponse
+    public function update(SavePortalProductRequest $request, string $productId): RedirectResponse
     {
         $organizationId = $this->portalOrganizationId($request);
         $product = $this->product($request, $productId);
 
-        $this->catalogue->saveProduct($organizationId, $this->validated($request, $product), $product);
+        $this->catalogue->saveProduct($organizationId, $this->validated($request), $product);
 
         return redirect()->route('portal.products.index')->with('success', __('Product saved.'));
     }
@@ -152,12 +153,9 @@ class PortalProductController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function validated(Request $request, ?Product $product = null): array
+    private function validated(SavePortalProductRequest $request): array
     {
-        $organization = $this->tenant->getOrganization();
-        [$rules, $messages] = $this->rules->product($organization, $request, $product);
-
-        return $this->rules->keptProduct($organization, $request->validate($rules, $messages));
+        return $this->rules->keptProduct($this->tenant->getOrganization(), $request->validated());
     }
 
     private function treatments(): VatTreatments

@@ -6,9 +6,8 @@ namespace App\Http\Controllers;
 
 use App\Domains\Auth\Services\AccountSettings;
 use App\Http\Middleware\SetLocale;
+use App\Http\Requests\SwitchLocaleRequest;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Switching the interface language.
@@ -22,9 +21,9 @@ class LocaleController extends Controller
         private readonly AccountSettings $settings,
     ) {}
 
-    public function __invoke(Request $request): RedirectResponse
+    public function __invoke(SwitchLocaleRequest $request): RedirectResponse
     {
-        $locale = (string) $request->validate(['locale' => ['required', Rule::in(SetLocale::SUPPORTED)]])['locale'];
+        $locale = (string) $request->validated('locale');
 
         $request->session()->put(SetLocale::SESSION_KEY, $locale);
 

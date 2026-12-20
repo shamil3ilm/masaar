@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
+use App\Domains\Invoice\Http\Requests\ListDeliveryNotesRequest;
+use App\Domains\Invoice\Http\Requests\StoreDeliveryNoteRequest;
+use App\Domains\Invoice\Http\Requests\StoreSummaryInvoiceRequest;
 use App\Domains\Invoice\Services\SummaryInvoices;
 use App\Domains\Organization\Services\TenantResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Delivery notes and the month's summary invoice through the API
@@ -27,22 +29,22 @@ class SummaryInvoiceController extends Controller
     ) {}
 
     /** ?customer_id= one customer's; ?invoiced=0 or 1 the open or invoiced ones. */
-    public function notes(Request $request): JsonResponse
+    public function notes(ListDeliveryNotesRequest $request): JsonResponse
     {
-        $request->validate(['customer_id' => ['nullable', 'uuid'], 'invoiced' => ['nullable', 'boolean']]);
+        $validated = $request->validated();
         $page = $this->summaries->list(
             (string) $this->tenant->getOrganizationId(),
-            $request->query('customer_id'),
+            $validated['customer_id'] ?? null,
             $request->has('invoiced') ? $request->boolean('invoiced') : null,
         );
 
         return ApiResponse::success(['delivery_notes' => $page->items(), 'meta' => ['total' => $page->total(), 'page' => $page->currentPage(), 'per_page' => $page->perPage()]]);
     }
 
-    public function storeNote(Request $request): JsonResponse
+    public function storeNote(StoreDeliveryNoteRequest $request): JsonResponse
     {
         $organization = $this->tenant->getOrganization() ?? abort(404);
-        $note = $this->summaries->record($organization, $request->validate($this->summaries->noteRules($organization)));
+        $note = $this->summaries->record($organization, $request->validated());
 
         return ApiResponse::created(['delivery_note' => $note], 'Delivery note recorded. It is not a tax document: a summary invoice will list it.');
     }
@@ -61,15 +63,9 @@ class SummaryInvoiceController extends Controller
      *
      * POST /api/invoices/summary {customer_id, from, to, issue_date?, due_date?}
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreSummaryInvoiceRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'customer_id' => ['required', 'uuid'],
-            'from' => ['required', 'date'],
-            'to' => ['required', 'date', 'after_or_equal:from'],
-            'issue_date' => ['nullable', 'date'],
-            'due_date' => ['nullable', 'date'],
-        ]);
+        $validated = $request->validated();
 
         $organization = $this->tenant->getOrganization() ?? abort(404);
         $to = CarbonImmutable::parse($validated['to']);

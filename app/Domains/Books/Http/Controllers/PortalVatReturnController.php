@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Books\Http\Controllers;
 
 use App\Domains\Books\Http\Concerns\ReadsBooksPeriod;
+use App\Domains\Books\Http\Requests\DraftVatReturnRequest;
 use App\Domains\Books\Http\Requests\FileVatPeriodRequest;
 use App\Domains\Books\Http\Requests\ReopenVatPeriodRequest;
 use App\Domains\Books\Services\BooksCountry;
@@ -23,9 +24,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Listing\CsvExport;
 use Carbon\CarbonImmutable;
 use DomainException;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -64,7 +63,7 @@ class PortalVatReturnController extends Controller
     /** Who may mark a period filed: those who keep the books and answer for them. */
     private const FILERS = ['owner', 'admin', 'accountant'];
 
-    public function show(Request $request): View
+    public function show(DraftVatReturnRequest $request): View
     {
         [$draft, $from, $to, $manual, $entries] = $this->draft($request);
         $organizationId = $this->portalOrganizationId($request);
@@ -162,7 +161,7 @@ class PortalVatReturnController extends Controller
     }
 
     /** The documents behind one box. */
-    public function box(Request $request, string $box): View
+    public function box(DraftVatReturnRequest $request, string $box): View
     {
         [$draft, $from, $to, $manual] = $this->draft($request);
 
@@ -175,7 +174,7 @@ class PortalVatReturnController extends Controller
         ]);
     }
 
-    public function csv(Request $request): StreamedResponse
+    public function csv(DraftVatReturnRequest $request): StreamedResponse
     {
         [$draft, $from, $to] = $this->draft($request);
         $rows = [];
@@ -199,7 +198,7 @@ class PortalVatReturnController extends Controller
         ], $rows);
     }
 
-    public function pdf(Request $request): Response
+    public function pdf(DraftVatReturnRequest $request): Response
     {
         [$draft, $from, $to] = $this->draft($request);
         $organization = $this->portalOrganization($this->tenant, $request);
@@ -215,19 +214,13 @@ class PortalVatReturnController extends Controller
     /**
      * @return array{0: VatReturnDraft, 1: CarbonImmutable, 2: CarbonImmutable, 3: array<string, float>, 4: array<string, string>}
      */
-    private function draft(Request $request): array
+    private function draft(DraftVatReturnRequest $request): array
     {
-        // Back to Books with the reason, which a bare 403 page would not show.
-        if ($this->branches->allowed() !== null) {
-            throw new HttpResponseException(redirect()->route('portal.books.index')
-                ->with('error', __('The VAT return covers every branch of the organization. Ask an owner, an administrator or the accountant to open it.')));
-        }
-
         $organization = $this->portalOrganization($this->tenant, $request);
         [$from, $to] = $this->period($request, $organization);
         $return = $this->vatReturn($organization);
         $entries = $return->manualEntries();
-        $data = validator($request->all(), array_map(fn (): array => ['nullable', 'numeric', 'between:-999999999,999999999'], $entries))->validate();
+        $data = $request->validated();
         $manual = array_map(fn ($value): float => (float) $value, array_filter($data, fn ($value): bool => $value !== null && $value !== ''));
 
         // Every branch: null is all of them, for someone allowed all of them.

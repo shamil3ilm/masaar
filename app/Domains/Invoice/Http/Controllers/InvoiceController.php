@@ -6,9 +6,9 @@ use App\Domains\Compliance\Engine\DTOs\IssueOptions;
 use App\Domains\Compliance\Engine\Services\ComplianceEngine;
 use App\Domains\Compliance\Engine\Services\InvoiceComplianceStatus;
 use App\Domains\Compliance\Engine\Services\JurisdictionResolver;
-use App\Domains\Invoice\Enums\PaperSize;
 use App\Domains\Invoice\Exceptions\InvoiceNotEditableException;
 use App\Domains\Invoice\Http\Requests\CreateInvoiceRequest;
+use App\Domains\Invoice\Http\Requests\InvoicePdfPaperRequest;
 use App\Domains\Invoice\Models\Invoice;
 use App\Domains\Invoice\Services\IdempotentDraft;
 use App\Domains\Invoice\Services\InvoiceDrafter;
@@ -30,7 +30,6 @@ use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 
 /**
  * Invoice API controller.
@@ -204,9 +203,9 @@ class InvoiceController extends Controller
      * 409 for a draft, or a standard invoice ZATCA has not cleared yet: it
      * may not be given to the buyer before then.
      */
-    public function pdf(Request $request, string $id, PrintPreferences $preferences): Response|JsonResponse
+    public function pdf(InvoicePdfPaperRequest $request, string $id, PrintPreferences $preferences): Response|JsonResponse
     {
-        $paper = $request->validate(['paper' => ['nullable', Rule::enum(PaperSize::class)]])['paper'] ?? null;
+        $paper = $request->validated('paper');
         $invoice = $this->invoices->findWithLines($this->tenant->getOrganizationId(), $id);
         $organization = $this->tenant->getOrganization() ?? abort(404);
 
@@ -344,7 +343,7 @@ class InvoiceController extends Controller
             'attempted_filing' => $outcome->attemptedFiling,
             'warnings' => $outcome->warnings,
             'submission' => $outcome->submission,
-        ], 'Invoice issued successfully');
+        ], 'Invoice issued');
     }
 
     /**

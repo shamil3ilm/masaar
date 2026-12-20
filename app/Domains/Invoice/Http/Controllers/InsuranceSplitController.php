@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Invoice\Http\Controllers;
 
 use App\Domains\Compliance\Engine\DTOs\IssueOptions;
+use App\Domains\Invoice\Http\Requests\SettleInsuranceSplitRequest;
 use App\Domains\Invoice\Http\Requests\SplitSaleRequest;
 use App\Domains\Invoice\Models\InsuranceSplit;
 use App\Domains\Invoice\Services\IdempotentDraft;
@@ -17,8 +18,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use DomainException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * A sale billed in two shares through the API: both drafts, linked
@@ -94,15 +93,9 @@ class InsuranceSplitController extends Controller
      *
      * POST /api/invoices/splits/{id}/settle {approved, decision?, adjustment_reason?}
      */
-    public function settle(Request $request, string $id): JsonResponse
+    public function settle(SettleInsuranceSplitRequest $request, string $id): JsonResponse
     {
-        $validated = $request->validate([
-            'approved' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
-            'decision' => ['nullable', Rule::in([InsuranceSplit::NOT_COVERED, InsuranceSplit::PRICE])],
-            // One of the reasons the authority lists (KSA-10); the one for a
-            // supply cancelled wholly or partly when none is given.
-            'adjustment_reason' => ['nullable', 'string', Rule::in([...AdjustmentReason::values(), ...array_keys(AdjustmentReason::OFFICIAL)])],
-        ]);
+        $validated = $request->validated();
 
         $organization = $this->tenant->getOrganization() ?? abort(404);
         $split = $this->splits->find((string) $organization->id, $id) ?? abort(404);

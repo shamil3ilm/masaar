@@ -4,20 +4,23 @@ declare(strict_types=1);
 
 namespace App\Domains\Licensing\Http\Controllers;
 
-use App\Domains\Licensing\Enums\LicenseEnvironment;
-use App\Domains\Licensing\Enums\LicenseStatus;
-use App\Domains\Licensing\Enums\LicenseTier;
 use App\Domains\Licensing\Exceptions\LicenceStateException;
+use App\Domains\Licensing\Http\Requests\ExtendLicenseRequest;
+use App\Domains\Licensing\Http\Requests\LicenseUsageMonthRequest;
+use App\Domains\Licensing\Http\Requests\OptionalLicenseReasonRequest;
+use App\Domains\Licensing\Http\Requests\RevokeLicenseRequest;
+use App\Domains\Licensing\Http\Requests\StoreLicenseRequest;
+use App\Domains\Licensing\Http\Requests\UpdateLicenseFeaturesRequest;
+use App\Domains\Licensing\Http\Requests\UpdateLicenseLimitsRequest;
+use App\Domains\Licensing\Http\Requests\UpgradeLicenseTierRequest;
 use App\Domains\Licensing\Services\LicenseManagementService;
 use App\Domains\Licensing\Services\UsageMeteringService;
-use App\Domains\Platform\Approvals\Approvals;
 use App\Http\Pagination\PageSize;
 use App\Http\Responses\ApiResponse;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Validation\Rule;
 
 /**
  * License Management Controller.
@@ -37,7 +40,6 @@ class LicenseController extends Controller
     public function __construct(
         private readonly LicenseManagementService $managementService,
         private readonly UsageMeteringService $meteringService,
-        private readonly Approvals $approvals,
     ) {}
 
     /**
@@ -58,31 +60,9 @@ class LicenseController extends Controller
      *
      * POST /api/admin/licenses
      */
-    public function store(Request $request): JsonResponse
+    public function store(StoreLicenseRequest $request): JsonResponse
     {
-        if ($held = $this->heldForApproval($request, 'licences.issue')) {
-            return $held;
-        }
-
-        $validated = $request->validate([
-            // The organization every partner call on this licence acts for.
-            'org_id' => 'required|uuid|exists:organizations,id',
-            'organization_name' => 'required|string|max:255',
-            'contact_email' => 'required|email|max:255',
-            'organization_vat' => 'sometimes|nullable|string|max:15',
-            'contact_phone' => 'sometimes|nullable|string|max:20',
-            'tier' => ['required', Rule::in(array_column(LicenseTier::cases(), 'value'))],
-            // Left out, the one the organization's country files in.
-            'environment' => ['sometimes', Rule::in(array_column(LicenseEnvironment::cases(), 'value'))],
-            'status' => ['sometimes', Rule::in(array_column(LicenseStatus::cases(), 'value'))],
-            'invoices_per_month' => 'sometimes|integer|min:-1|max:4294967295',
-            'calls_per_day' => 'sometimes|integer|min:-1|max:4294967295',
-            'calls_per_min' => 'sometimes|integer|min:1',
-            'max_organizations' => 'sometimes|integer|min:-1|max:4294967295',
-            'features' => 'sometimes|array',
-            'expires_at' => 'sometimes|nullable|date|after:now',
-            'notes' => 'sometimes|nullable|string',
-        ]);
+        $validated = $request->validated();
 
         $result = $this->managementService->createLicense($validated);
 
@@ -130,9 +110,9 @@ class LicenseController extends Controller
      *
      * POST /api/admin/licenses/{id}/suspend
      */
-    public function suspend(Request $request, string $id): JsonResponse
+    public function suspend(OptionalLicenseReasonRequest $request, string $id): JsonResponse
     {
-        $reason = $request->validate(['reason' => 'sometimes|nullable|string|max:255'])['reason'] ?? null;
+        $reason = $request->validated('reason');
 
         try {
             $license = $this->managementService->suspendLicense($id, $reason);
@@ -164,13 +144,9 @@ class LicenseController extends Controller
      *
      * POST /api/admin/licenses/{id}/revoke
      */
-    public function revoke(Request $request, string $id): JsonResponse
+    public function revoke(RevokeLicenseRequest $request, string $id): JsonResponse
     {
-        if ($held = $this->heldForApproval($request, 'licences.revoke')) {
-            return $held;
-        }
-
-        $reason = $request->validate(['reason' => 'sometimes|nullable|string|max:255'])['reason'] ?? null;
+        $reason = $request->validated('reason');
 
         return ApiResponse::success($this->managementService->revokeLicense($id, $reason)->toArray(), 'License revoked');
     }
@@ -180,9 +156,9 @@ class LicenseController extends Controller
      *
      * POST /api/admin/licenses/{id}/extend
      */
-    public function extend(Request $request, string $id): JsonResponse
+    public function extend(ExtendLicenseRequest $request, string $id): JsonResponse
     {
-        $days = (int) $request->validate(['days' => 'required|integer|min:1|max:3650'])['days'];
+        $days = (int) $request->validated('days');
 
         return ApiResponse::success($this->managementService->extendLicense($id, $days)->toArray(), 'License extended');
     }
@@ -192,11 +168,9 @@ class LicenseController extends Controller
      *
      * POST /api/admin/licenses/{id}/upgrade
      */
-    public function upgrade(Request $request, string $id): JsonResponse
+    public function upgrade(UpgradeLicenseTierRequest $request, string $id): JsonResponse
     {
-        $tier = $request->validate([
-            'tier' => ['required', Rule::in(array_column(LicenseTier::cases(), 'value'))],
-        ])['tier'];
+        $tier = (string) $request->validated('tier');
 
         return ApiResponse::success($this->managementService->upgradeTier($id, $tier)->toArray(), 'License tier upgraded');
     }
@@ -206,18 +180,9 @@ class LicenseController extends Controller
      *
      * PATCH /api/admin/licenses/{id}/limits
      */
-    public function updateLimits(Request $request, string $id): JsonResponse
+    public function updateLimits(UpdateLicenseLimitsRequest $request, string $id): JsonResponse
     {
-        if ($held = $this->heldForApproval($request, 'licences.allowances')) {
-            return $held;
-        }
-
-        $validated = $request->validate([
-            'invoices_per_month' => 'sometimes|integer|min:-1|max:4294967295',
-            'calls_per_day' => 'sometimes|integer|min:-1|max:4294967295',
-            'calls_per_min' => 'sometimes|integer|min:1',
-            'max_organizations' => 'sometimes|integer|min:-1|max:4294967295',
-        ]);
+        $validated = $request->validated();
 
         return ApiResponse::success($this->managementService->updateLimits($id, $validated)->toArray(), 'License limits updated');
     }
@@ -227,12 +192,9 @@ class LicenseController extends Controller
      *
      * PATCH /api/admin/licenses/{id}/features
      */
-    public function updateFeatures(Request $request, string $id): JsonResponse
+    public function updateFeatures(UpdateLicenseFeaturesRequest $request, string $id): JsonResponse
     {
-        $features = $request->validate([
-            'features' => 'required|array',
-            'features.*' => 'string',
-        ])['features'];
+        $features = (array) $request->validated('features');
 
         return ApiResponse::success($this->managementService->updateFeatures($id, $features)->toArray(), 'License features updated');
     }
@@ -257,15 +219,11 @@ class LicenseController extends Controller
      *
      * GET /api/admin/licenses/{id}/usage
      */
-    public function usage(Request $request, string $id): JsonResponse
+    public function usage(LicenseUsageMonthRequest $request, string $id): JsonResponse
     {
         $license = $this->managementService->find($id);
 
-        // Unvalidated, month[]=x reached a string parameter under strict
-        // types and answered 500, as it did on the partner's own endpoint.
-        $month = $request->validate([
-            'month' => ['sometimes', 'string', 'date_format:Y-m'],
-        ])['month'] ?? now()->format('Y-m');
+        $month = (string) ($request->validated('month') ?? now()->format('Y-m'));
 
         return ApiResponse::success($this->meteringService->getUsageSummary($license, $month));
     }
@@ -302,19 +260,5 @@ class LicenseController extends Controller
         return ApiResponse::success([
             'rate_limits_deleted' => $this->meteringService->cleanupExpiredRateLimits(),
         ], 'Cleanup completed');
-    }
-
-    /**
-     * An action an approval policy holds back is asked for in the console,
-     * where it carries its reason and its approvers see it. The API does not
-     * run it around the policy.
-     */
-    private function heldForApproval(Request $request, string $action): ?JsonResponse
-    {
-        if (! $this->approvals->holds($action, $request->user())) {
-            return null;
-        }
-
-        return ApiResponse::error(__('This change waits for approval. Ask for it in the admin console, where the approvers see it.'), 409);
     }
 }

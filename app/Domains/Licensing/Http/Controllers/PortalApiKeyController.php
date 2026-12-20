@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Licensing\Http\Controllers;
 
 use App\Domains\Invoice\Services\InvoiceReport;
-use App\Domains\Licensing\Enums\LicenseEnvironment;
+use App\Domains\Licensing\Http\Requests\CreatePortalApiKeyRequest;
 use App\Domains\Licensing\Services\ApiKeys;
 use App\Domains\Organization\Http\Concerns\ResolvesPortalOrganization;
 use App\Domains\Organization\Models\Organization;
@@ -14,7 +14,6 @@ use App\Http\Controllers\Controller;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -51,19 +50,11 @@ class PortalApiKeyController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(CreatePortalApiKeyRequest $request): RedirectResponse
     {
         $organization = $this->organization($request);
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'environment' => ['required', Rule::in(array_column(LicenseEnvironment::cases(), 'value'))],
-            'scopes' => ['required', 'array', 'min:1'],
-            'scopes.*' => ['string', 'max:64'],
-            'expires_at' => ['nullable', 'date', 'after:today'],
-            'allowed_ips' => ['nullable', 'string', 'max:2000'],
-            'approval_reason' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $data = $request->validated();
 
         try {
             $made = $this->keys->create($organization, $request->user(), $data, $data['approval_reason'] ?? null);

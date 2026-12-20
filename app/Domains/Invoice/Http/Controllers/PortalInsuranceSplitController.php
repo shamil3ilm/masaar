@@ -7,10 +7,9 @@ namespace App\Domains\Invoice\Http\Controllers;
 use App\Domains\Compliance\Engine\DTOs\IssueOptions;
 use App\Domains\Compliance\Engine\Services\ComplianceEngine;
 use App\Domains\Invoice\Http\Requests\CreatePortalSplitRequest;
-use App\Domains\Invoice\Models\InsuranceSplit;
+use App\Domains\Invoice\Http\Requests\SettlePortalInsuranceSplitRequest;
 use App\Domains\Invoice\Services\InsuranceSplits;
 use App\Domains\Invoice\Services\InsurerReceivables;
-use App\Domains\Invoice\Support\AdjustmentReason;
 use App\Domains\Organization\Http\Middleware\PortalTenant;
 use App\Domains\Organization\Models\Organization;
 use App\Domains\Organization\Services\BranchAccess;
@@ -23,7 +22,6 @@ use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -69,14 +67,10 @@ class PortalInsuranceSplitController extends Controller
      * The insurer's decision: what it pays of its share of an invoice to
      * the patient, or the value it accepts of an invoice to it, and why.
      */
-    public function settle(Request $request, string $splitId): RedirectResponse
+    public function settle(SettlePortalInsuranceSplitRequest $request, string $splitId): RedirectResponse
     {
         [$split, $organization] = $this->split($request, $splitId);
-        $validated = $request->validate([
-            'approved' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
-            'decision' => ['nullable', Rule::in([InsuranceSplit::NOT_COVERED, InsuranceSplit::PRICE])],
-            'adjustment_reason' => ['nullable', 'string', Rule::in(AdjustmentReason::values())],
-        ]);
+        $validated = $request->validated();
         $back = redirect()->route('portal.invoices.show', $split->sale()?->id);
         $decision = $this->access->decide($organization, $request->user(), Feature::CreditNotes);
 

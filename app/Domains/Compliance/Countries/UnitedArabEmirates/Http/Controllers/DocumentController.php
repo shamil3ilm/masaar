@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Compliance\Countries\UnitedArabEmirates\Http\Controllers;
 
+use App\Domains\Compliance\Countries\UnitedArabEmirates\Http\Requests\ListDocumentsRequest;
 use App\Domains\Compliance\Countries\UnitedArabEmirates\Reports\DocumentsReport;
 use App\Domains\Compliance\Networks\Peppol\Models\PeppolDocument;
 use App\Domains\Organization\Services\TenantResolver;
@@ -13,9 +14,7 @@ use App\Http\Pagination\PageSize;
 use App\Http\Responses\ApiResponse;
 use App\Http\Responses\ResponseData;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 
 /**
  * The organization's Peppol documents, sent and received.
@@ -37,12 +36,9 @@ class DocumentController extends Controller
      * when it last changed, as the invoice list (Keyset).
      */
     #[ResponseData(DocumentsReport::SCHEMA, list: true)]
-    public function index(Request $request): JsonResponse
+    public function index(ListDocumentsRequest $request): JsonResponse
     {
-        $filters = $request->validate([
-            'direction' => ['sometimes', Rule::in([PeppolDocument::DIRECTION_IN, PeppolDocument::DIRECTION_OUT])],
-            'status' => ['sometimes', 'string', 'max:20'],
-        ]);
+        $filters = $request->validated();
         $organizationId = $this->tenant->getOrganizationId();
         $since = Keyset::since($request);
         $present = fn (PeppolDocument $document): array => DocumentsReport::metadata($document);

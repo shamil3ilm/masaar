@@ -6,6 +6,7 @@ namespace App\Domains\Invoice\Http\Controllers;
 
 use App\Domains\Compliance\Engine\Services\ComplianceEngine;
 use App\Domains\Invoice\Enums\AdjustmentKind;
+use App\Domains\Invoice\Http\Requests\PortalInvoiceAdjustmentRequest;
 use App\Domains\Invoice\Models\Invoice;
 use App\Domains\Invoice\Services\InvoiceAdjustments;
 use App\Domains\Invoice\Services\InvoiceFinder;
@@ -59,7 +60,7 @@ class PortalInvoiceAdjustmentController extends Controller
         ]);
     }
 
-    public function preview(Request $request, string $invoiceId): View|RedirectResponse
+    public function preview(PortalInvoiceAdjustmentRequest $request, string $invoiceId): View|RedirectResponse
     {
         [$invoice, $organization] = $this->original($request, $invoiceId);
 
@@ -94,7 +95,7 @@ class PortalInvoiceAdjustmentController extends Controller
         ]);
     }
 
-    public function store(Request $request, string $invoiceId): RedirectResponse
+    public function store(PortalInvoiceAdjustmentRequest $request, string $invoiceId): RedirectResponse
     {
         [$invoice, $organization] = $this->original($request, $invoiceId);
         $input = $this->input($request);
@@ -148,23 +149,11 @@ class PortalInvoiceAdjustmentController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function input(Request $request): array
+    private function input(PortalInvoiceAdjustmentRequest $request): array
     {
-        $kind = AdjustmentKind::tryFrom((string) $request->input('kind'));
-        $discount = $kind === AdjustmentKind::Discount;
-
-        // A line is returned with a quantity, or ticked for a discount; an
-        // item is one with a description. What the form sends that the
-        // choice does not use is left out, so a value typed for another
-        // choice is never made.
-        $request->merge([
-            'lines' => array_values(array_filter((array) $request->input('lines', []), fn ($line): bool => is_array($line) && filled($line['line'] ?? null)
-                && ($discount ? filled($line['chosen'] ?? null) : filled($line['quantity'] ?? null) && (float) $line['quantity'] > 0))),
-            'items' => array_values(array_filter((array) $request->input('items', []), fn ($item): bool => is_array($item) && filled($item['description'] ?? null))),
-        ]);
-
-        $input = $request->validate([...InvoiceAdjustments::rules(), 'discount_by' => ['nullable', 'in:amount,percent']]);
+        $input = $request->validated();
         $kind = AdjustmentKind::from($input['kind']);
+        $discount = $kind === AdjustmentKind::Discount;
         $percent = ($input['discount_by'] ?? 'amount') === 'percent';
 
         return array_filter([

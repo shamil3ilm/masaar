@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Compliance\Countries\UnitedArabEmirates\Http\Controllers;
 
+use App\Domains\Compliance\Countries\UnitedArabEmirates\Http\Requests\UpdateEinvoicingStartRequest;
 use App\Domains\Compliance\Countries\UnitedArabEmirates\Rules\EinvoicingPhases;
 use App\Domains\Compliance\Countries\UnitedArabEmirates\Support\EinvoicingStart;
 use App\Domains\Compliance\Countries\UnitedArabEmirates\Support\ProviderAppointments;
@@ -11,7 +12,6 @@ use App\Domains\Organization\Models\Organization;
 use App\Http\Controllers\Controller;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
@@ -47,13 +47,11 @@ class AdminEinvoicingStartController extends Controller
     /**
      * POST /admin/organizations/{id}/einvoicing-start
      */
-    public function update(Request $request, string $id): RedirectResponse
+    public function update(UpdateEinvoicingStartRequest $request, string $id): RedirectResponse
     {
         $organization = $this->organization($id);
 
-        $validated = $request->validate([
-            'einvoicing_start' => ['nullable', 'date_format:Y-m-d'],
-        ]);
+        $validated = $request->validated();
 
         try {
             $this->start->set($organization, $validated['einvoicing_start'] ?? null, (string) $request->user()?->id);

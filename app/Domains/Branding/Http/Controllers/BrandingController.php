@@ -6,6 +6,7 @@ namespace App\Domains\Branding\Http\Controllers;
 
 use App\Domains\Branding\DTOs\ThemeDefinition;
 use App\Domains\Branding\Exceptions\InvalidThemeException;
+use App\Domains\Branding\Http\Requests\ImportThemeRequest;
 use App\Domains\Branding\Http\Requests\ThemeRequest;
 use App\Domains\Branding\Services\ThemeService;
 use App\Http\Controllers\Controller;
@@ -71,9 +72,9 @@ abstract class BrandingController extends Controller
     /**
      * Replace the theme with one written as JSON.
      */
-    public function import(Request $request): RedirectResponse
+    public function import(ImportThemeRequest $request): RedirectResponse
     {
-        $json = $request->validate(['theme_json' => ['required', 'string', 'max:20000']])['theme_json'];
+        $json = (string) $request->validated('theme_json');
         $decoded = json_decode($json, true);
 
         if (! is_array($decoded)) {

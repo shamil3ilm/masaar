@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
+use App\Domains\Invoice\Http\Requests\RejectPortalNoteRequest;
 use App\Domains\Invoice\Services\NoteIssuing;
 use App\Domains\Organization\Http\Middleware\PortalTenant;
 use App\Domains\Organization\Services\TenantResolver;
@@ -59,9 +60,9 @@ class PortalNoteApprovalController extends Controller
         );
     }
 
-    public function reject(Request $request, string $requestId): RedirectResponse
+    public function reject(RejectPortalNoteRequest $request, string $requestId): RedirectResponse
     {
-        $reason = (string) $request->validate(['reason' => ['required', 'string', 'max:2000']])['reason'];
+        $reason = (string) $request->validated('reason');
 
         try {
             $this->approvals->reject($this->organizationId($request), $requestId, $request->user(), $reason);

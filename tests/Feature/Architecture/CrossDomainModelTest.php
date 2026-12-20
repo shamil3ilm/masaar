@@ -160,6 +160,7 @@ class CrossDomainModelTest extends TestCase
         'Domains/Compliance/Countries/UnitedArabEmirates/Document/PintMapper.php' => 'Invoice, Organization',
         // The API's document listing and download: the network's PeppolDocument.
         'Domains/Compliance/Countries/UnitedArabEmirates/Http/Controllers/DocumentController.php' => 'Compliance\Networks\Peppol',
+        'Domains/Compliance/Countries/UnitedArabEmirates/Http/Requests/ListDocumentsRequest.php' => 'Compliance\Networks\Peppol',
         // Issues a UAE invoice through the lifecycle every country shares, and
         // queues its PeppolDocument.
         'Domains/Compliance/Countries/UnitedArabEmirates/Issuing/InvoiceIssuer.php' => 'Compliance\Networks\Peppol, Invoice',

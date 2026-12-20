@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
+use App\Domains\Invoice\Http\Requests\ContractIssueDateRequest;
+use App\Domains\Invoice\Http\Requests\ReleaseContractRetentionRequest;
+use App\Domains\Invoice\Http\Requests\StorePortalContractRequest;
 use App\Domains\Invoice\Models\Contract;
 use App\Domains\Invoice\Services\ProgressBilling;
 use App\Domains\Organization\Http\Middleware\PortalTenant;
@@ -33,17 +36,10 @@ class PortalContractController extends Controller
         return view('portal.invoices.contracts.index', ['contracts' => $this->billing->list((string) $request->attributes->get(PortalTenant::ORG_ID))]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StorePortalContractRequest $request): RedirectResponse
     {
         $organization = $this->tenant->getOrganization() ?? abort(404);
-        // The form's blank stage rows are not stages.
-        $request->merge(['stages' => array_values(array_filter((array) $request->input('stages', []), fn (mixed $stage): bool => is_array($stage) && filled($stage['name'] ?? null)))]);
-
-        try {
-            $contract = $this->billing->create($organization, $request->validate($this->billing->contractRules($organization)));
-        } catch (ValidationException $e) {
-            return back()->withInput()->withErrors($e->errors())->with('error', collect($e->errors())->flatten()->first());
-        }
+        $contract = $this->billing->create($organization, $request->validated());
 
         return redirect()->route('portal.contracts.show', $contract->id)->with('success', __('Contract :reference recorded.', ['reference' => $contract->reference]));
     }
@@ -55,7 +51,7 @@ class PortalContractController extends Controller
         return view('portal.invoices.contracts.show', ['contract' => $contract, 'statement' => $this->billing->statement($contract)]);
     }
 
-    public function invoiceStage(Request $request, string $contractId, string $stageId): RedirectResponse
+    public function invoiceStage(ContractIssueDateRequest $request, string $contractId, string $stageId): RedirectResponse
     {
         $contract = $this->contract($request, $contractId);
 
@@ -68,10 +64,10 @@ class PortalContractController extends Controller
         return redirect()->route('portal.invoices.show', $invoice->id)->with('success', __('Stage invoice drafted. Check it and issue it.'));
     }
 
-    public function release(Request $request, string $contractId): RedirectResponse
+    public function release(ReleaseContractRetentionRequest $request, string $contractId): RedirectResponse
     {
         $contract = $this->contract($request, $contractId);
-        $amount = $request->validate(['amount' => ['nullable', 'numeric', 'gt:0', 'decimal:0,2']])['amount'] ?? null;
+        $amount = $request->validated('amount');
 
         try {
             $invoice = $this->billing->release($this->tenant->getOrganization() ?? abort(404), $contract, $amount === null ? null : (string) $amount, $this->issueDate($request));
@@ -87,9 +83,9 @@ class PortalContractController extends Controller
         return $this->billing->find((string) $request->attributes->get(PortalTenant::ORG_ID), $contractId) ?? abort(404);
     }
 
-    private function issueDate(Request $request): CarbonImmutable
+    private function issueDate(ContractIssueDateRequest|ReleaseContractRetentionRequest $request): CarbonImmutable
     {
-        $date = $request->validate(['issue_date' => ['nullable', 'date']])['issue_date'] ?? null;
+        $date = $request->validated('issue_date');
 
         return $date === null ? CarbonImmutable::today() : CarbonImmutable::parse($date);
     }

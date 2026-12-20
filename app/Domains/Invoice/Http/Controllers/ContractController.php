@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
+use App\Domains\Invoice\Http\Requests\ContractDatesRequest;
+use App\Domains\Invoice\Http\Requests\ReleaseRetentionRequest;
+use App\Domains\Invoice\Http\Requests\StoreContractRequest;
 use App\Domains\Invoice\Models\Contract;
 use App\Domains\Invoice\Services\ProgressBilling;
 use App\Domains\Organization\Services\TenantResolver;
@@ -11,7 +14,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 /**
  * Contracts billed in stages with retention, through the API
@@ -33,10 +35,10 @@ class ContractController extends Controller
         return ApiResponse::success(['contracts' => $this->billing->list((string) $this->tenant->getOrganizationId())]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreContractRequest $request): JsonResponse
     {
         $organization = $this->tenant->getOrganization() ?? abort(404);
-        $contract = $this->billing->create($organization, $request->validate($this->billing->contractRules($organization)));
+        $contract = $this->billing->create($organization, $request->validated());
 
         return ApiResponse::created($this->present($contract), 'Contract recorded');
     }
@@ -47,7 +49,7 @@ class ContractController extends Controller
     }
 
     /** POST /api/contracts/{id}/stages/{stage}/invoice {issue_date?, due_date?} */
-    public function invoiceStage(Request $request, string $id, string $stage): JsonResponse
+    public function invoiceStage(ContractDatesRequest $request, string $id, string $stage): JsonResponse
     {
         $dates = $this->dates($request);
         $contract = $this->contract($id);
@@ -57,9 +59,9 @@ class ContractController extends Controller
     }
 
     /** POST /api/contracts/{id}/release {amount?, issue_date?, due_date?}: all that is held when no amount is given. */
-    public function release(Request $request, string $id): JsonResponse
+    public function release(ReleaseRetentionRequest $request, string $id): JsonResponse
     {
-        $amount = $request->validate(['amount' => ['nullable', 'numeric', 'gt:0', 'decimal:0,2']])['amount'] ?? null;
+        $amount = $request->validated('amount');
         $dates = $this->dates($request);
         $contract = $this->contract($id);
         $invoice = $this->billing->release($this->tenant->getOrganization() ?? abort(404), $contract, $amount === null ? null : (string) $amount, ...$dates);
@@ -73,9 +75,9 @@ class ContractController extends Controller
     }
 
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable|null} */
-    private function dates(Request $request): array
+    private function dates(ContractDatesRequest $request): array
     {
-        $dates = $request->validate(['issue_date' => ['nullable', 'date'], 'due_date' => ['nullable', 'date', 'after_or_equal:issue_date']]);
+        $dates = $request->validated();
 
         return [
             isset($dates['issue_date']) ? CarbonImmutable::parse($dates['issue_date']) : CarbonImmutable::today(),

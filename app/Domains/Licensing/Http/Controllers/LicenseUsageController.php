@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Licensing\Http\Controllers;
 
+use App\Domains\Licensing\Http\Requests\LicenseUsageMonthRequest;
 use App\Domains\Licensing\Models\License;
 use App\Domains\Licensing\Services\UsageMeteringService;
 use App\Http\Responses\ApiResponse;
@@ -53,15 +54,11 @@ class LicenseUsageController extends Controller
      *
      * GET /api/license/usage
      */
-    public function usage(Request $request): JsonResponse
+    public function usage(LicenseUsageMonthRequest $request): JsonResponse
     {
         $license = $this->getLicenseFromRequest($request);
 
-        // Unvalidated, month[]=x reached a string parameter under strict
-        // types and answered 500.
-        $month = $request->validate([
-            'month' => ['sometimes', 'string', 'date_format:Y-m'],
-        ])['month'] ?? now()->format('Y-m');
+        $month = (string) ($request->validated('month') ?? now()->format('Y-m'));
 
         $usage = $this->meteringService->getUsageSummary($license, $month);
 

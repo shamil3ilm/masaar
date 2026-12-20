@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
-use App\Domains\Invoice\Enums\PaperSize;
+use App\Domains\Invoice\Http\Requests\ReceiptEscPosRequest;
+use App\Domains\Invoice\Http\Requests\ReceiptImageRequest;
 use App\Domains\Invoice\Models\Invoice;
 use App\Domains\Invoice\Services\InvoiceFinder;
 use App\Domains\Invoice\Services\ReceiptPrinting;
@@ -16,7 +17,6 @@ use GdImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 
 /**
  * An issued invoice for a receipt printer, for POS software and ERPs that
@@ -40,9 +40,9 @@ class InvoiceReceiptController extends Controller
      * A black-and-white PNG one pixel per printer dot. 409 for an invoice
      * that may not be given to the buyer yet.
      */
-    public function image(Request $request, string $id): Response|JsonResponse
+    public function image(ReceiptImageRequest $request, string $id): Response|JsonResponse
     {
-        $options = $request->validate($this->rules());
+        $options = $request->validated();
         $invoice = $this->invoices->findWithLines($this->tenant->getOrganizationId(), $id);
 
         try {
@@ -65,13 +65,9 @@ class InvoiceReceiptController extends Controller
      * image (GS v 0), then a partial cut unless cut=0, then a pulse to open
      * the cash drawer on pin 2 or 5 when drawer is given.
      */
-    public function escPos(Request $request, string $id): Response|JsonResponse
+    public function escPos(ReceiptEscPosRequest $request, string $id): Response|JsonResponse
     {
-        $options = $request->validate([
-            ...$this->rules(),
-            'cut' => ['nullable', 'boolean'],
-            'drawer' => ['nullable', Rule::in(['2', '5'])],
-        ]);
+        $options = $request->validated();
         $invoice = $this->invoices->findWithLines($this->tenant->getOrganizationId(), $id);
 
         try {
@@ -87,19 +83,6 @@ class InvoiceReceiptController extends Controller
             'Content-Disposition' => 'attachment; filename="'.$this->printing->fileName($invoice, 'bin').'"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    }
-
-    /**
-     * @return array<string, list<mixed>>
-     */
-    private function rules(): array
-    {
-        return [
-            'paper' => ['nullable', Rule::in([PaperSize::Roll80->value, PaperSize::Roll58->value])],
-            // Whole bytes of dots, from a 2-inch head to a 4-inch one at 300 dpi.
-            'dots' => ['nullable', 'integer', 'between:64,1280', 'multiple_of:8'],
-            'dpi' => ['nullable', 'integer', 'between:100,600'],
-        ];
     }
 
     /**

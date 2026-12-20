@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Compliance\Countries\UnitedArabEmirates\Http\Controllers;
 
+use App\Domains\Compliance\Countries\UnitedArabEmirates\Http\Requests\PortalEinvoicingStartRequest;
 use App\Domains\Compliance\Countries\UnitedArabEmirates\Support\EinvoicingStart;
 use App\Domains\Compliance\Countries\UnitedArabEmirates\Support\Portal;
 use App\Domains\Organization\Http\Concerns\ResolvesPortalOrganization;
@@ -11,7 +12,6 @@ use App\Domains\Organization\Services\TenantResolver;
 use App\Http\Controllers\Controller;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 
 /**
  * A UAE organization sets the date its e-invoicing starts, on its company
@@ -32,14 +32,12 @@ class PortalEinvoicingStartController extends Controller
     /**
      * POST /portal/company/einvoicing-start
      */
-    public function update(Request $request): RedirectResponse
+    public function update(PortalEinvoicingStartRequest $request): RedirectResponse
     {
         $organization = $this->portalOrganization($this->tenant, $request, __('Only an administrator of this organization can change its details.'));
         abort_unless(Portal::offers($organization), 404);
 
-        $validated = $request->validate([
-            'einvoicing_start' => ['nullable', 'date_format:Y-m-d'],
-        ]);
+        $validated = $request->validated();
 
         try {
             $this->start->set($organization, $validated['einvoicing_start'] ?? null, (string) $request->user()?->id);

@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domains\Licensing\Http\Controllers;
 
-use App\Domains\Licensing\Enums\LicenseEnvironment;
 use App\Domains\Licensing\Enums\LicenseTier;
 use App\Domains\Licensing\Exceptions\LicenceStateException;
 use App\Domains\Licensing\Exceptions\LicenseException;
-use App\Domains\Licensing\Models\License;
+use App\Domains\Licensing\Http\Requests\LicenceReasonRequest;
+use App\Domains\Licensing\Http\Requests\StoreAdminLicenceRequest;
+use App\Domains\Licensing\Http\Requests\UpdateLicenceAllowancesRequest;
 use App\Domains\Licensing\Services\LicenceEnvironments;
 use App\Domains\Licensing\Services\LicenceHistory;
 use App\Domains\Licensing\Services\LicenseManagementService;
-use App\Domains\Organization\Rules\VatNumber;
 use App\Domains\Platform\Approvals\ActionResult;
 use App\Domains\Platform\Approvals\Approvals;
 use App\Domains\Platform\Http\Concerns\HoldsForApproval;
@@ -22,7 +22,6 @@ use App\Support\OperatorError;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -89,28 +88,9 @@ class AdminLicenceController extends Controller
      * flashed to the next request and nowhere else - not persisted, not logged
      * - which is why the detail page can show it and then cannot.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(StoreAdminLicenceRequest $request): RedirectResponse
     {
-        $data = $request->validate([
-            'organization_name' => ['required', 'string', 'max:255'],
-            'contact_email' => ['required', 'email', 'max:255'],
-            'tier' => ['required', Rule::in(array_column(LicenseTier::cases(), 'value'))],
-            // Where the licence may file. Left out, the organization's
-            // country's (LicenceEnvironments).
-            'environment' => ['sometimes', 'required', Rule::in(array_column(LicenseEnvironment::cases(), 'value'))],
-            // ValidateLicense scopes every partner call to this organization,
-            // so a licence without one authenticates and then reaches no
-            // tenant. Optional because the column is nullable and a partner is
-            // often onboarded before their org row exists; checked against the
-            // table because the foreign key would otherwise reject it as a
-            // 500 rather than a field error.
-            'org_id' => ['nullable', 'uuid', 'exists:organizations,id'],
-            // licenses.organization_vat holds fifteen, and MySQL is strict.
-            'organization_vat' => ['nullable', 'string', new VatNumber],
-            'contact_phone' => ['nullable', 'string', 'max:50'],
-            'expires_at' => ['nullable', 'date', 'after:today'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $data = $request->validated();
 
         try {
             return $this->holdOrRun($this->approvals, $request, 'licences.issue', [
@@ -166,11 +146,9 @@ class AdminLicenceController extends Controller
             ->with('api_secret', $rotated['api_secret']);
     }
 
-    public function suspend(Request $request, string $licenceId): RedirectResponse
+    public function suspend(LicenceReasonRequest $request, string $licenceId): RedirectResponse
     {
-        $reason = (string) $request->validate([
-            'reason' => ['required', 'string', 'max:255'],
-        ])['reason'];
+        $reason = (string) $request->validated('reason');
 
         return $this->attempt(
             fn () => $this->licences->suspendLicense($licenceId, $reason),
@@ -183,12 +161,9 @@ class AdminLicenceController extends Controller
      * The customer's own allowances: invoices a month and API calls a day.
      * Empty is the platform's default, unlimited for now.
      */
-    public function allowances(Request $request, string $licenceId): RedirectResponse
+    public function allowances(UpdateLicenceAllowancesRequest $request, string $licenceId): RedirectResponse
     {
-        $validated = $request->validate([
-            'invoices_per_month' => ['nullable', 'integer', 'min:1', 'max:'.(License::UNLIMITED - 1)],
-            'calls_per_day' => ['nullable', 'integer', 'min:1', 'max:'.(License::UNLIMITED - 1)],
-        ]);
+        $validated = $request->validated();
         $defaults = LicenseTier::allowances();
 
         return $this->attempt(
@@ -211,11 +186,9 @@ class AdminLicenceController extends Controller
         );
     }
 
-    public function revoke(Request $request, string $licenceId): RedirectResponse
+    public function revoke(LicenceReasonRequest $request, string $licenceId): RedirectResponse
     {
-        $reason = (string) $request->validate([
-            'reason' => ['required', 'string', 'max:255'],
-        ])['reason'];
+        $reason = (string) $request->validated('reason');
 
         return $this->attempt(
             fn () => $this->holdOrRun($this->approvals, $request, 'licences.revoke', ['licence_id' => $licenceId, 'reason' => $reason],

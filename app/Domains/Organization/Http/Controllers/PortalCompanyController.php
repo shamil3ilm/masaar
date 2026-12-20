@@ -9,6 +9,7 @@ use App\Domains\Organization\DTOs\BusinessType;
 use App\Domains\Organization\DTOs\OrganizationChangesData;
 use App\Domains\Organization\Http\Concerns\ResolvesPortalOrganization;
 use App\Domains\Organization\Http\Requests\UpdateBusinessTypeRequest;
+use App\Domains\Organization\Http\Requests\UpdatePortalCompanyRequest;
 use App\Domains\Organization\Http\Requests\UpdatePricingRequest;
 use App\Domains\Organization\Models\Organization;
 use App\Domains\Organization\Rules\CompanyProfileRules;
@@ -55,14 +56,11 @@ class PortalCompanyController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(UpdatePortalCompanyRequest $request): RedirectResponse
     {
         $organization = $this->organization($request);
 
-        $validated = $request->validate(
-            CompanyProfileRules::rules($organization->country, complete: true, existing: $organization),
-            CompanyProfileRules::messages($organization->country),
-        );
+        $validated = $request->validated();
 
         // Saved the way the API saves it, so the two cannot disagree about
         // where a detail is kept.

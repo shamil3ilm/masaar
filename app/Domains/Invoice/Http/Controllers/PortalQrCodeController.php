@@ -6,6 +6,10 @@ namespace App\Domains\Invoice\Http\Controllers;
 
 use App\Domains\Compliance\Engine\Services\JurisdictionResolver;
 use App\Domains\Invoice\Enums\PaperSize;
+use App\Domains\Invoice\Http\Requests\StoreInvoiceLinkRequest;
+use App\Domains\Invoice\Http\Requests\StorePortalQrCodeRequest;
+use App\Domains\Invoice\Http\Requests\UpdateInvoiceLinkLifetimeRequest;
+use App\Domains\Invoice\Http\Requests\UpdateQrCodePapersRequest;
 use App\Domains\Invoice\Models\BusinessQrCode;
 use App\Domains\Invoice\Services\BusinessQrCodes;
 use App\Domains\Invoice\Services\InvoiceExtraQr;
@@ -20,7 +24,6 @@ use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -68,19 +71,14 @@ class PortalQrCodeController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StorePortalQrCodeRequest $request): RedirectResponse
     {
         $organizationId = $this->portalOrganizationId($request, __('Only an administrator of this organization can change its QR codes.'));
-        $kind = (string) $request->validate(['kind' => ['required', Rule::in(BusinessQrCode::KINDS)]])['kind'];
+        $validated = $request->validated();
+        $kind = (string) $validated['kind'];
+        unset($validated['kind']);
 
-        // The caption is printed under the code on the invoice: in Arabic
-        // where the organization's country requires it.
-        $rules = [
-            ...$this->codes->rules($kind),
-            'label' => [...$this->jurisdictions->forRules($this->tenant->getOrganization())->languageRules()->arabicTextRules(), 'max:80'],
-        ];
-
-        $this->codes->create($organizationId, $kind, $request->validateWithBag($kind, $rules));
+        $this->codes->create($organizationId, $kind, $validated);
 
         return redirect()->route('portal.qr-codes.index')->with('success', __('QR code created.'));
     }
@@ -114,10 +112,10 @@ class PortalQrCodeController extends Controller
     }
 
     /** What prints beside the country's QR on each paper. */
-    public function updateInvoices(Request $request): RedirectResponse
+    public function updateInvoices(UpdateQrCodePapersRequest $request): RedirectResponse
     {
         $organization = $this->portalOrganization($this->tenant, $request, __('Only an administrator of this organization can change its QR codes.'));
-        $validated = $request->validate(['papers' => ['array'], 'papers.*' => ['nullable', 'string', 'max:40']]);
+        $validated = $request->validated();
 
         $this->extraQr->setChoices($organization, $validated['papers'] ?? []);
 
@@ -125,13 +123,10 @@ class PortalQrCodeController extends Controller
     }
 
     /** A link that opens one issued invoice, found by its number. */
-    public function storeLink(Request $request, InvoicePdf $pdf): RedirectResponse
+    public function storeLink(StoreInvoiceLinkRequest $request, InvoicePdf $pdf): RedirectResponse
     {
         $organization = $this->portalOrganization($this->tenant, $request);
-        $validated = $request->validateWithBag('link', [
-            'invoice_number' => ['required', 'string', 'max:100'],
-            'lifetime' => $this->lifetimeRules(),
-        ]);
+        $validated = $request->validated();
         $number = (string) $validated['invoice_number'];
         $invoice = $this->links->invoiceNumbered((string) $organization->id, trim($number));
 
@@ -158,10 +153,10 @@ class PortalQrCodeController extends Controller
     }
 
     /** How long the organization's new links last unless chosen otherwise. */
-    public function updateLinkLifetime(Request $request): RedirectResponse
+    public function updateLinkLifetime(UpdateInvoiceLinkLifetimeRequest $request): RedirectResponse
     {
         $organization = $this->portalOrganization($this->tenant, $request, __('Only an administrator of this organization can change how long its links last.'));
-        $validated = $request->validate(['lifetime' => ['required', ...$this->lifetimeRules()]]);
+        $validated = $request->validated();
 
         $this->links->setDefaultDays($organization, $this->days((string) $validated['lifetime']));
 
@@ -181,14 +176,6 @@ class PortalQrCodeController extends Controller
         abort_if($link->revoked_at !== null, 404);
 
         return $this->file($this->links->url($link), $format, 'invoice-link');
-    }
-
-    /**
-     * @return list<mixed>
-     */
-    private function lifetimeRules(): array
-    {
-        return ['nullable', Rule::in(['never', ...array_map('strval', InvoiceLinks::LIFETIMES)])];
     }
 
     /** A lifetime as chosen: days, or null for never. */

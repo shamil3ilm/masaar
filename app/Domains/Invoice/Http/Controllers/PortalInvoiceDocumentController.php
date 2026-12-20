@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
+use App\Domains\Invoice\Http\Requests\SendInvoiceEmailRequest;
 use App\Domains\Invoice\Mail\InvoiceMail;
 use App\Domains\Invoice\Models\Invoice;
 use App\Domains\Invoice\Services\InvoiceFinder;
@@ -67,11 +68,11 @@ class PortalInvoiceDocumentController extends Controller
         ]);
     }
 
-    public function send(Request $request, string $invoiceId): RedirectResponse
+    public function send(SendInvoiceEmailRequest $request, string $invoiceId): RedirectResponse
     {
         $invoice = $this->invoice($request, $invoiceId);
         abort_if(Gate::denies('issue', $invoice), 403, __('You cannot send invoices from this branch.'));
-        $email = (string) $request->validate(['email' => ['required', 'email', 'max:255']])['email'];
+        $email = (string) $request->validated('email');
         $organization = $this->organization();
 
         // Caps per day, not only per minute: an organization's invoices go to

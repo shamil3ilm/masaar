@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domains\Compliance\Countries\UnitedArabEmirates\Http\Controllers;
 
-use App\Domains\Compliance\Countries\UnitedArabEmirates\Models\ProviderAppointment;
+use App\Domains\Compliance\Countries\UnitedArabEmirates\Http\Requests\UpdateProviderAppointmentRequest;
 use App\Domains\Compliance\Countries\UnitedArabEmirates\Support\Portal;
 use App\Domains\Compliance\Countries\UnitedArabEmirates\Support\ProviderAppointments;
-use App\Domains\Compliance\Networks\Peppol\Gateways\AspGatewayResolver;
 use App\Domains\Organization\Http\Concerns\ResolvesPortalOrganization;
 use App\Domains\Organization\Services\TenantResolver;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * A UAE organization records the service provider it appointed, on its
@@ -34,18 +31,12 @@ class PortalProviderAppointmentController extends Controller
     /**
      * POST /portal/company/service-provider
      */
-    public function update(Request $request): RedirectResponse
+    public function update(UpdateProviderAppointmentRequest $request): RedirectResponse
     {
         $organization = $this->portalOrganization($this->tenant, $request, __('Only an administrator of this organization can change its details.'));
         abort_unless(Portal::offers($organization), 404);
 
-        $validated = $request->validate([
-            'provider' => ['required', 'string', Rule::in(array_keys(AspGatewayResolver::configured()))],
-            'status' => ['required', Rule::in([ProviderAppointment::PENDING, ProviderAppointment::APPOINTED])],
-            'appointed_at' => ['nullable', 'required_if:status,'.ProviderAppointment::APPOINTED, 'date', 'before_or_equal:today'],
-            'reference' => ['nullable', 'string', 'max:255'],
-            'deadline_on' => ['nullable', 'date'],
-        ]);
+        $validated = $request->validated();
 
         $this->appointments->record($organization, $validated, (string) $request->user()?->id);
 

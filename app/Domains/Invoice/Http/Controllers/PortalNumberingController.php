@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
+use App\Domains\Invoice\Http\Requests\UpdateNumberingModeRequest;
+use App\Domains\Invoice\Http\Requests\UpdatePortalNumberingRequest;
 use App\Domains\Invoice\Services\InvoiceNumbering;
 use App\Domains\Invoice\Services\NumberingSettings;
 use App\Domains\Organization\Http\Concerns\ResolvesPortalOrganization;
@@ -45,20 +47,11 @@ class PortalNumberingController extends Controller
         ]);
     }
 
-    public function update(Request $request, string $documentType): RedirectResponse
+    public function update(UpdatePortalNumberingRequest $request, string $documentType): RedirectResponse
     {
         $organizationId = $this->organization($request);
-
-        abort_unless(in_array($documentType, NumberingSettings::TYPES, true), 404);
-
         $branchId = $request->filled('branch_id') ? (string) $request->input('branch_id') : null;
-        abort_unless($branchId === null || in_array($branchId, array_column($this->tills->series($organizationId), 'id'), true), 404);
-
-        $validated = $request->validateWithBag(
-            $documentType,
-            $this->settings->rules($organizationId, $documentType, $request->input('reset'), $branchId),
-            NumberingSettings::messages(),
-        );
+        $validated = $request->validated();
 
         $this->settings->save($organizationId, $documentType, $validated, $branchId);
 
@@ -71,10 +64,10 @@ class PortalNumberingController extends Controller
     }
 
     /** One series for every branch, or each till its own. */
-    public function mode(Request $request): RedirectResponse
+    public function mode(UpdateNumberingModeRequest $request): RedirectResponse
     {
         $organizationId = $this->organization($request);
-        $validated = $request->validate(['shared_numbering' => ['required', 'boolean']]);
+        $validated = $request->validated();
 
         $this->settings->share($organizationId, (bool) $validated['shared_numbering']);
 

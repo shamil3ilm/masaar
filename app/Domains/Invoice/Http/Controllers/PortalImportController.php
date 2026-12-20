@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Invoice\Http\Controllers;
 
+use App\Domains\Invoice\Http\Requests\UploadCsvImportRequest;
 use App\Domains\Invoice\Imports\ImportColumns;
 use App\Domains\Invoice\Services\CsvImports;
 use App\Domains\Organization\Http\Concerns\ResolvesPortalOrganization;
@@ -15,7 +16,6 @@ use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -74,13 +74,10 @@ class PortalImportController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(UploadCsvImportRequest $request): RedirectResponse
     {
         $organization = $this->portalOrganization($this->tenant, $request);
-        $data = $request->validate([
-            'kind' => ['required', Rule::in(ImportColumns::KINDS)],
-            'file' => ['required', 'file', 'max:'.(int) config('imports.max_kilobytes')],
-        ]);
+        $data = $request->validated();
 
         try {
             // Invoices are drafted at the branch the invoice form would

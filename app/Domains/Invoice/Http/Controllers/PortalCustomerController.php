@@ -7,6 +7,7 @@ namespace App\Domains\Invoice\Http\Controllers;
 use App\Domains\Compliance\Engine\Contracts\Jurisdiction;
 use App\Domains\Compliance\Engine\Services\JurisdictionResolver;
 use App\Domains\Invoice\Exceptions\RecordInUseException;
+use App\Domains\Invoice\Http\Requests\SavePortalCustomerRequest;
 use App\Domains\Invoice\Models\Customer;
 use App\Domains\Invoice\Services\Catalogue;
 use App\Domains\Invoice\Services\CatalogueRemoval;
@@ -79,7 +80,7 @@ class PortalCustomerController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(SavePortalCustomerRequest $request): RedirectResponse
     {
         $organizationId = $this->portalOrganizationId($request);
 
@@ -102,12 +103,12 @@ class PortalCustomerController extends Controller
         ]);
     }
 
-    public function update(Request $request, string $customerId): RedirectResponse
+    public function update(SavePortalCustomerRequest $request, string $customerId): RedirectResponse
     {
         $organizationId = $this->portalOrganizationId($request);
         $customer = $this->customer($request, $customerId);
 
-        $this->catalogue->saveCustomer($organizationId, $this->validated($request, $customer), $customer);
+        $this->catalogue->saveCustomer($organizationId, $this->validated($request), $customer);
 
         return redirect()->route('portal.customers.index')->with('success', __('Customer saved.'));
     }
@@ -158,13 +159,11 @@ class PortalCustomerController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function validated(Request $request, ?Customer $customer = null): array
+    private function validated(SavePortalCustomerRequest $request): array
     {
-        [$rules, $messages] = $this->rules->customer($this->tenant->getOrganization(), $request, $customer);
-
         // Whether it is an insurer is the form's alone: the CSV import makes
         // ordinary customers.
-        return [...$request->validate($rules, $messages), 'is_insurer' => $request->boolean('is_insurer')];
+        return [...$request->validated(), 'is_insurer' => $request->boolean('is_insurer')];
     }
 
     /** The organization's country's module, switched on or not. */
