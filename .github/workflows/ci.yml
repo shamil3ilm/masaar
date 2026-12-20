@@ -614,6 +614,12 @@ jobs:
       - name: Install dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
+      - name: Cache Saxon-HE 10.9
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/saxon.jar
+          key: saxon-he-10.9-6f58027cfb90638c4bd3bb10c8b38eee8d315026
+
       - name: Fetch the PINT AE rules and an XSLT processor
         run: |
           if [ -n "$JAVA_HOME_17_X64" ]; then
@@ -643,9 +649,27 @@ jobs:
           unzip -q "$work/ubl21.zip" -d "$work/ubl21"
 
           # Saxon-HE 10.9: a single jar with no dependencies, checked against
-          # the SHA-1 Maven Central publishes for it.
-          curl -fsSL --retry 3 --retry-delay 2 --retry-all-errors -o "$work/saxon.jar" https://repo1.maven.org/maven2/net/sf/saxon/Saxon-HE/10.9/Saxon-HE-10.9.jar
-          echo "6f58027cfb90638c4bd3bb10c8b38eee8d315026  $work/saxon.jar" | sha1sum -c -
+          # the SHA-1 Maven Central publishes for it. Cached across runs and
+          # fetched from the official GCS mirror if repo1.maven.org rate-limits
+          # (HTTP 429) shared runner IPs.
+          saxon="$RUNNER_TEMP/saxon.jar"
+          saxon_sha1="6f58027cfb90638c4bd3bb10c8b38eee8d315026"
+          if ! [ -f "$saxon" ] || ! echo "$saxon_sha1  $saxon" | sha1sum -c -; then
+            fetched=0
+            for url in \
+              https://maven-central.storage-download.googleapis.com/maven2/net/sf/saxon/Saxon-HE/10.9/Saxon-HE-10.9.jar \
+              https://repo1.maven.org/maven2/net/sf/saxon/Saxon-HE/10.9/Saxon-HE-10.9.jar; do
+              if curl -fsSL --retry 2 --retry-delay 2 --retry-all-errors -o "$saxon" "$url"; then
+                echo "$saxon_sha1  $saxon" | sha1sum -c - && { fetched=1; break; }
+              fi
+              rm -f "$saxon"
+            done
+            if [ "$fetched" -ne 1 ]; then
+              echo "::error title=Saxon-HE unavailable::Could not download Saxon-HE 10.9 matching $saxon_sha1 from Maven Central or its GCS mirror."
+              exit 1
+            fi
+          fi
+          cp "$saxon" "$work/saxon.jar"
 
           echo "PEPPOL_ARTEFACTS_PATH=$work" >> "$GITHUB_ENV"
           echo "PEPPOL_XSLT_JAR=$work/saxon.jar" >> "$GITHUB_ENV"
