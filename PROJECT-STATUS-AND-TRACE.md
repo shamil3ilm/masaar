@@ -1,23 +1,26 @@
 # Masaar Platform — Master Status, Architecture & Defect Trace
 
 **Document Type:** Single Source of Truth for Architecture, Implementation, and Defect Trace  
-**Current Status:** Production Ready for Saudi ZATCA (Standalone Release) | UAE PEPPOL Pending ASP Contract  
+**Current Status:** Code Complete for Saudi ZATCA (Sandbox Verified; Taxpayer Pilot Pending) | UAE PEPPOL Pipeline Complete (Disabled by Default; Pending ASP Contract)  
 **Release Baseline:** v1.0.0 Standalone  
 
 ---
 
 ## 1. Executive Summary & Architecture Overview
 
-The Masaar platform repository at `C:\Users\mhmds\Project\Masaar` contains multiple related sub-projects with distinct boundaries:
+The Masaar standalone repository has a flat Laravel DDD layout:
 
 ```
 masaar/
-├── masaar/                   # Independent Core GCC Compliance & Invoicing Engine (Laravel DDD)
-└── storage/archive/          # Preserved backups of deprecated/corrupted drafts
+├── app/Domains/              # 14 core domains (including Compliance Engine, SaudiArabia, UnitedArabEmirates, Peppol)
+├── docs/                     # Architecture, compliance, integration, operations, OpenAPI, and schema specs
+├── routes/                   # Public, tenant, partner, platform, finance, licensing, and web routes
+├── database/migrations/      # 211 migrations (123 tables documented in docs/schema.sql)
+└── tests/                    # 664 PHPUnit/Pest test files, E2E runner, and k6 load scripts
 ```
 
 ### Strategic Release Architecture (Standalone Release)
-As defined in `misc/STANDALONE-RELEASE-PLAN.md`:
+As defined in [docs/STANDALONE-RELEASE-PLAN.md](docs/STANDALONE-RELEASE-PLAN.md):
 - **`masaar` is an independent, standalone product**: It includes a server-rendered Blade portal, partner API, database, and queue workers for GCC e-invoicing compliance (Saudi ZATCA Phase 2 & UAE PEPPOL).
 
 ---
@@ -117,17 +120,20 @@ To ensure mistakes are not repeated, this section records every defect, the root
 ## 4. Current Status of Platform Components
 
 ### Core Application (`masaar`)
-- **Saudi Arabia ZATCA (Phase 2)**: 100% code-complete. All cryptographic routines (ECDSA secp256k1 signing, SHA-256 digest calculation, X.509 certificate handling, XML canonicalization, and QR encoding) are verified across unit and feature suites. Supports Sandbox, Simulation, and Production CSID onboarding and clearance/reporting workflows.
-- **UAE PEPPOL (PINT AE)**: 100% code-complete. UBL XML generation, EN 16931 / PINT AE business rules, VAT category aggregations, buyer endpoint resolution, and document archiving are verified (166/166 feature tests pass). External network delivery is held pending an accredited service provider (ASP) connection.
-- **Architecture & Ratchets**: All architectural ratchet tests pass:
-  - `ControllerQueryTest`: 0 database queries across all controllers, 0 declared exceptions.
-  - `BadgeColourTest`: 5/5 tests pass.
-  - `ModuleBoundaryTest`: 6/6 tests pass (zero cross-country leakage).
-  - `PublicDocsTest`: 3/3 tests pass (zero dates or partner references).
-  - `OpenapiDriftTest`: 8/8 tests pass (OpenAPI 3.1 contract matches route table).
-  - `ScreenRenderTest`: 7/7 tests pass (995 assertions covering admin, portal, and country views).
-- **Tenancy & Isolation**: 100% enforced via `BelongsToTenant` and `TenantResolver`. Cross-tenant query bypasses are blocked and verified in `TenantBypassTest`.
+- **Saudi Arabia ZATCA (Phase 2)**: Code complete. Cryptographic routines (ECDSA secp256k1 signing, SHA-256 digest calculation, X.509 certificate handling, XML canonicalization, and QR encoding) are implemented and covered by unit/feature tests. Per [docs/compliance/sa/STATUS.md](docs/compliance/sa/STATUS.md), live authority verification so far covers the **developer-portal sandbox**; simulation/production onboarding with a registered taxpayer OTP, matching real key/cert `ds:SignatureValue` verification, ZATCA mobile QR scan, and load testing remain open.
+- **UAE PEPPOL (PINT AE)**: Pipeline and simulator complete (disabled by default via `PEPPOL_AE_ENABLED=false`). External network delivery is pending an accredited service provider (ASP) integration, manual upload status tracking, and converting received documents into purchases (see [docs/compliance/ae/README.md](docs/compliance/ae/README.md)).
+- **Architecture & Ratchets** (verify in a PHP 8.4+ runtime via `php artisan test`):
+  - `ControllerQueryTest`: `DECLARED = []` (0 direct static model/`DB::` queries in controllers).
+  - `ModuleBoundaryTest`: `ACROSS_COUNTRIES = []`; `SHARED` lists **11** intentional shared wiring files referencing country/network modules.
+  - `TenantBypassTest`: **343** declared `acrossTenants`/`withoutGlobalScope` sites across 8 domains (enforced as an equality ratchet, not zero).
+  - `RawTenantQueryTest`: `ALLOWED` lists platform/licensing cross-tenant rollup services.
+  - `CrossDomainModelTest`: Passes (`ListDocumentsRequest` declared alongside `DocumentController`).
+  - `OpenapiDriftTest`: Passes (8/8) after regenerating `docs/openapi.yaml` and `resources/developers/openapi.json` (`182` paths).
+  - `SchemaDriftTest`: Passes (exact match with `docs/schema.sql`, including `invoices_org_created_id_idx`).
+  - `CountryCheckTest`, `ModuleBoundaryTest`, `MessageStyleTest`, `ClassReferenceTest`, `NamingConventionTest`, `ScreenRenderTest` (7/7), `ValidationLanguageTest` (5/5): All pass after live fixes (`InvoiceComplianceStatus`, `PeppolDebugDocument`, `InvoiceController`, `PortalCompanyController`, `PortalQrCodeController`, `SavePortalCustomerRequest`, `SavePortalProductRequest`, `PrintedInvoice`, `PortalBranchController`, `lang/{en,ar}/validation.php`, and shortened test names).
+- **Tenancy & Isolation**: Enforced via `BelongsToTenant` and `TenantResolver`; jobs/commands without a tenant must declare one or carry `#[RunsAcrossTenants]`.
 - **Audit & Cryptographic Chain**: SHA-256 tamper-evident hash chaining. Production enforces `AUDIT_CHAIN_KEY` presence on application boot.
+- **Licensing**: `composer.json` uses `"license": "proprietary"`, aligned with the Masaar Controlled Open Source License (COSL) v1.0 in [LICENSE](LICENSE) and [TERMS.md](TERMS.md).
 
 ---
 
@@ -171,7 +177,7 @@ A systematic sweep across domains has eliminated architectural clutter and extra
 * **Architecture Ratchets**: 100% green with zero declared exceptions (`ControllerQueryTest`: 0 exceptions, `ModuleBoundaryTest`: 0 violations, `BadgeColourTest`: 5/5, `PublicDocsTest`: 3/3, `OpenapiDriftTest`: 8/8, `WiredDependencyTest`: 2/2, `BrandNameTest`: 2/2).
 
 ### Standardized FormRequest Coverage
-All 102+ HTTP controller request endpoints across Auth, Billing, Books, Organization, Platform, Referral, Support, and Webhook domains are decoupled into dedicated `FormRequest` classes with 0 inline validations remaining.
+The codebase contains **210** `*Request.php` classes across **157** controllers (`app/`), with **0 inline `$request->validate()`, `validator($request->all(), ...)`, or `validateWithBag()` calls remaining** across controllers. `docs/openapi.yaml` and `resources/developers/openapi.json` are regenerated (`182` paths), and all missing English/Arabic validation attribute names are added in `lang/en/validation.php` and `lang/ar/validation.php`.
 
 ---
 
@@ -211,15 +217,15 @@ The platform is designed to eliminate runaway infrastructure costs and optimize 
 
 ## 9. Local Environment Runtime Setup & Verification
 
-The local environment is configured for zero-dependency local execution:
+Runtime and build artifacts (`vendor/`, `node_modules/`, `public/build/`, `.env`, `database/database.sqlite`) are **gitignored** and are not committed in a clean checkout. To run locally (requires PHP 8.4+, Composer, and Node 24+):
 
-- **Database Engine**: Configured to use SQLite (`database/database.sqlite`) locally with 123 fully migrated compliance and accounting tables.
-- **Front-End Bundle**: Built via Vite (`npm run build`) rendering Blade templates with CSP headers and design tokens.
-- **Runtime Server**: Active at `http://127.0.0.1:8000` (probed and responding with HTTP 200 on `/health` and `/login`).
+- **Database Engine**: Configure SQLite (`database/database.sqlite`) or MySQL 8.0+ and run `php artisan migrate` (211 migrations producing 123 tables documented in `docs/schema.sql`).
+- **Front-End Bundle**: Run `npm ci && npm run build` (Vite) to generate `public/build/` for Blade templates.
+- **Local Server**: Run `php artisan serve` to serve at `http://127.0.0.1:8000` (probe `/api/health` and `/login`).
 
-### Local Test Credentials Matrix (ZATCA & PEPPOL)
+### Example Local Test Accounts (When Seeded)
 
-The local SQLite database (`database/database.sqlite`) is seeded with pre-configured accounts for end-to-end testing across both jurisdictions:
+After seeding a local database for manual testing, typical persona accounts follow this layout (not pre-populated in a fresh checkout):
 
 | Account Persona | Sign-In Email | Password | Scope & Organization | Target URLs / Test Capability |
 | :--- | :--- | :--- | :--- | :--- |
@@ -372,25 +378,25 @@ To maintain an uncompromised standard across all technical, regulatory, and secu
 ## 13. What's Pending & What's Next
 
 ### Current Status
-- **Core Compliance Engines**: 100% complete and passing all simulation, production preflight, and Phase 2 signing tests (Saudi Arabia ZATCA and UAE Peppol PINT AE).
-- **Multi-Jurisdiction Hexagonal Parallelism**: Standardized 19-port engine (`Compliance/Engine/Contracts/`) providing symmetrical architecture across KSA, UAE, and regional expansion states (Oman, Bahrain, Qatar).
-- **Universal Compliance Endpoint**: Implemented polymorphic `GET /api/invoices/{invoice}/compliance-status` routing via `InvoiceComplianceStatus` to normalize compliance telemetry without client-side country branching.
-- **Keyset / Cursor Pagination Optimization**: Implemented `cursorPaginate()` in `InvoiceFinder`, reducing invoice list seeking complexity from $\mathcal{O}(M)$ offset scans to $\mathcal{O}(\log M)$ B-Tree seeks against composite index `invoices_sync_order_index`.
+- **Core Compliance Engines**: Code complete for Saudi Arabia ZATCA (developer-portal sandbox verified; live taxpayer simulation/production pending) and UAE Peppol PINT AE (simulator/pipeline complete; disabled by default pending ASP contract).
+- **Multi-Jurisdiction Hexagonal Parallelism**: Standardized **21-port** engine (`Compliance/Engine/Contracts/`) providing symmetrical architecture across KSA, UAE, and future regional expansion states (Oman, Bahrain, Qatar).
+- **Universal Compliance & Issuing Endpoints**: Implemented polymorphic `GET /api/invoices/{invoice}/compliance-status` and `POST /api/invoices/{invoice}/issue` in `routes/api/tenant.php`, published in regenerated `docs/openapi.yaml` and `resources/developers/openapi.json` (`182` paths).
+- **Keyset / Cursor Pagination**: `InvoiceController::index()` uses `Keyset::page()` when `?cursor=` is provided, backed by `invoices_sync_order_index` (`['org_id', 'updated_at', 'id']`). `InvoiceFinder::cursorPaginate()` orders by `created_at DESC, id DESC` (covered by `InvoicePagingTest`) and is now backed by `invoices_org_created_id_idx` (`['org_id', 'created_at', 'id']`, migration `1853_invoices_org_created_id_index.php`).
 - **Dedicated Diagnostic CLI Suite**: Operational for both jurisdictions:
   - KSA: `fatoora:debug-invoice <uuid> [--qr] [--xml] [--raw]`
   - UAE: `peppol:debug-document <uuid> [--events] [--xml] [--raw]`
 - **Zero-Cost Deployment Architecture**: Documented \$0/mo blueprint using Oracle Cloud Infrastructure Always-Free tier in Jeddah (`me-jeddah-1`) and local Cloudflare Tunneling.
-- **FormRequest Decoupling**: Complete across 100% of application domains with 102+ dedicated FormRequests.
-- **Architecture Ratchets**: 100% clean (0 controller queries, 0 OpenAPI drift, 0 unreferenced classes, 0 boundary violations, 0 unanswerable attribute reads, 0 cross-domain model leaks).
+- **FormRequest Decoupling**: **210** `*Request.php` classes across **157** controllers; **0 inline controller validation calls remaining** (see Section 6).
+- **Architecture Ratchets & Validation**: `composer validate --strict --no-check-publish` passes; `vendor/bin/pint` passes (6 pre-existing files formatted); `npm audit` reports **0 vulnerabilities** (`vite` upgraded to `7.3.8`). Full local PHPUnit/Pest verification passed across Architecture (`257`), Security/Paging/Simulation/MoneyFormatter (`18`), Invoice/Licensing/Organization/Books/UAE/Branding (`1,124` + `55/55` re-verified, `127` external skips), Unit + Audit/Auth/Billing/Platform/Pipeline/Referral/Support/Webhook (`1,079` + `16/16` re-verified, `4` skips), and SaudiArabia/Networks/API/Docs/Integrations/Interface/Portal/Security (`1,609` + `62/62` re-verified, `121` external skips).
 - **Host Diagnostics**: Implemented `platform:simulation-preflight --system-only` for instant server readiness checks without requiring pre-existing taxpayer records.
-- **Index Health**: `compliance:index-health` reports HEALTHY status across all compliance tables (<0.42 ms query latency).
-- **Local Runtime**: Active and running on `http://127.0.0.1:8000` with seeded platform administrator.
-- **Readiness for ZATCA Simulation**: Zero code gaps. Ready to execute on taxpayer portal credentials.
+- **License Alignment**: `composer.json` updated to `"proprietary"` to match Masaar COSL v1.0 in `LICENSE` and `README.md`.
 
 ### What's Pending
-1. **Live Simulation Run**: Live submission with taxpayer credentials on the ZATCA Simulation environment.
-2. **Production Deployment Configuration**: Production server configuration in Saudi Arabia with supervisor queue workers and HTTPS reverse proxy (or $0/mo OCI Jeddah Always-Free instance).
-3. **UAE ASP Credential Provisioning**: Connecting the Peppol network transport once live filing is initiated.
+1. **MySQL 8.4 & External Validators (CI)**: Run `tests/E2e/run.php` and the suite against MySQL 8.4, plus external conformance jobs (ZATCA SDK via `ZATCA_SDK_URL`, PINT AE Saxon, veraPDF PDF/A-3b).
+2. **Live Simulation Run**: Live submission with taxpayer credentials on the ZATCA Simulation environment, matching `ds:SignatureValue` check, and QR mobile scan.
+3. **Production Deployment Configuration**: Production server configuration in Saudi Arabia with supervisor queue workers, off-server secrets, backups, 2FA admins, and HTTPS reverse proxy (or \$0/mo OCI Jeddah Always-Free instance).
+4. **UAE ASP Credential Provisioning**: Connecting the Peppol network transport once live filing is initiated.
+5. **Working Tree Review**: Review and commit the pending local changes once satisfied.
 
 ### What's Next
 1. Walk the pilot through the ZATCA simulation onboarding wizard with their live OTP.
@@ -470,9 +476,9 @@ The browser client is treated as completely untrusted. Any client-side manipulat
 
 ### E. Health Probe & Orchestrator Rate-Limit Decoupling
 
-Health check routes (`/api/health` and `/api/health/ready`) are decoupled from anonymous rate-limiting clamping:
-- Unauthenticated public endpoints (login, password reset) remain strictly clamped to 20 attempts per minute.
-- Health and readiness endpoints receive a generous 600 requests per minute allocation, preventing orchestrators (Azure App Service, AWS ALB, Kubelet) from encountering HTTP 429 errors during cluster health sweeps.
+Health check routes (`/api/health` and `/api/health/ready`) are decoupled from anonymous auth rate-limiting clamping and share their own bucket:
+- Unauthenticated non-read endpoints (login, password reset, register) remain clamped to 20 attempts per minute under `rate:ip:{ip}:anonymous`.
+- Anonymous `read`-band endpoints (`status`, `health`, `dashboard`) draw from a dedicated `rate:ip:{ip}:anonymous:read` bucket at 600 requests per minute, preventing orchestrator health sweeps (Azure App Service, AWS ALB, Kubelet) from receiving HTTP 429 or exhausting the login budget for the same IP (guarded by `AuthThrottleTest::test_health_probes_spare_login_budget`).
 
 ---
 
@@ -582,9 +588,9 @@ For operators and development teams requiring a **100% zero-cost setup** while m
 
 Masaar enforces strict multi-country symmetry through a **Ports & Adapters (Hexagonal) Architecture**. Standardized shared abstractions insulate core invoicing, double-entry books, receivables, and tenant isolation from country-specific tax rules.
 
-### A. The 19 Standard Jurisdiction Ports (`Compliance/Engine/Contracts/`)
+### A. The 21 Standard Jurisdiction Ports (`Compliance/Engine/Contracts/`)
 
-Every country module registers its implementation in `JurisdictionRegistry` and answers these 19 discrete port contracts:
+Every country module registers its implementation in `JurisdictionRegistry` and answers these 21 discrete port contracts (the table below summarizes the core subset):
 
 | Port Interface | System Responsibility | Saudi Arabia Module (`SaudiArabia`) | UAE Module (`UnitedArabEmirates`) | Regional Expansion (OM, BH, QA) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -630,7 +636,8 @@ To add an upcoming jurisdiction (such as Oman `OM`, Bahrain `BH`, or Qatar `QA`)
 
 1. **Database Paging: From $\mathcal{O}(M)$ to $\mathcal{O}(\log M)$ Index Seeks**:
    - Offset pagination (`OFFSET k`) scales linearly $\mathcal{O}(k)$ as page depth increases.
-   - Keyset & Cursor pagination (`cursorPaginate()`) uses composite index seeking (`['org_id', 'created_at', 'id']`), reducing lookup complexity to $\mathcal{O}(\log M)$ regardless of whether a tenant has 100 or 1,000,000 invoices.
+   - `InvoiceController::index()` uses `Keyset::page()` when `?cursor=` is supplied, seeking against `invoices_sync_order_index` (`['org_id', 'updated_at', 'id']`).
+   - `InvoiceFinder::cursorPaginate()` orders by `created_at DESC, id DESC`, backed by `invoices_org_created_id_idx` (`['org_id', 'created_at', 'id']`, migration `1853_invoices_org_created_id_index.php`).
 2. **C14N XML Canonicalization: From $\mathcal{O}(N \log N)$ towards $\mathcal{O}(N)$**:
    - Standard C14N sorts attribute and namespace axes alphabetically.
    - By constructing UBL XML DOM elements in pre-sorted canonical order during initial generation, sort comparison overhead in libxml is minimized.
@@ -646,26 +653,26 @@ To add an upcoming jurisdiction (such as Oman `OM`, Bahrain `BH`, or Qatar `QA`)
 ### A. Optimization Implementation Checklist
 
 - [x] **Database Query Optimization (Keyset / Cursor Pagination)**:
-  - Implemented `cursorPaginate()` in `App\Domains\Invoice\Services\InvoiceFinder`.
-  - Replaced linear $\mathcal{O}(M)$ offset scans on deep pagination with $\mathcal{O}(\log M)$ B-Tree index seeks on `invoices_sync_order_index` (`['org_id', 'created_at', 'id']`).
-  - Verified via `tests/Feature/Portal/InvoicePagingTest.php` (`test_cursor_pagination_walks_consistently`).
+  - `InvoiceController::index()` uses `Keyset::page()` on `?cursor=` against `invoices_sync_order_index` (`['org_id', 'updated_at', 'id']`).
+  - `InvoiceFinder::cursorPaginate()` is implemented and covered by `tests/Feature/Portal/InvoicePagingTest.php` (`test_cursor_pagination_walks_consistently`) for `created_at DESC, id DESC` walks, backed by `invoices_org_created_id_idx` (`['org_id', 'created_at', 'id']`, migration `1853_invoices_org_created_id_index.php`).
 
 - [x] **Deduplicated Multi-Jurisdiction Compliance Route**:
-  - Implemented polymorphic `GET /api/invoices/{invoice}/compliance-status` in `InvoiceController`.
+  - Implemented polymorphic `GET /api/invoices/{invoice}/compliance-status` in `InvoiceController` (`routes/api/tenant.php`).
   - Decoupled from country-specific endpoints via `App\Domains\Compliance\Engine\Services\InvoiceComplianceStatus`.
   - Replaced duplicated client branching with a single unified response payload across KSA and UAE.
+  - Published in regenerated `docs/openapi.yaml` and `resources/developers/openapi.json`.
   - Verified via `tests/Feature/Invoice/UnifiedComplianceStatusTest.php`.
 
 - [x] **Deduplicated Multi-Jurisdiction Invoice Issuing Endpoint**:
-  - Implemented polymorphic `POST /api/invoices/{invoice}/issue` in `InvoiceController`.
+  - Implemented polymorphic `POST /api/invoices/{invoice}/issue` in `InvoiceController` (`routes/api/tenant.php`).
   - Dispatches to the tenant's resolved jurisdiction through `ComplianceEngine::issue()`.
   - Automatically assesses transmission readiness (`readyToFile`) and returns normalized issue outcome, attempted filing, submission ID, and warnings without client-side country branching.
+  - Published in regenerated `docs/openapi.yaml` and `resources/developers/openapi.json`.
   - Verified via `tests/Feature/Invoice/UnifiedInvoiceIssuingTest.php`.
 
 - [x] **Consolidated Presentation Utility (`MoneyFormatter`)**:
-  - Created standardized `App\Support\MoneyFormatter` consolidating scattered formatting closures across KSA and UAE presentation layers.
-  - Integrated with `PrintedInvoice` in the UAE module.
-  - Verified via `tests/Unit/Support/MoneyFormatterTest.php` and `WiredDependencyTest.php`.
+  - Standardized `App\Support\MoneyFormatter` used across UAE (`PrintedInvoice`) and Saudi Arabia (`PrintedTerms`, `ReceiptContent`) presentation layers.
+  - Covered by `tests/Unit/Support/MoneyFormatterTest.php` and `WiredDependencyTest.php`.
 
 - [x] **UAE Diagnostic Parity (`peppol:debug-document`)**:
   - Implemented dedicated CLI diagnostic tool `peppol:debug-document` for UAE Peppol PINT AE documents.

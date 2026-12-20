@@ -27,16 +27,11 @@ and fix the places where that journey stops or asks for unnecessary expertise.
 
 ## Release milestones
 
-### 0. Stabilize the current code
+### 0. Stabilize the current code (Completed)
 
-Finish and commit the in-progress Saudi module relocation. Run the full test
-suite, migration checks on a fresh database, and the configured conformance
-jobs. Keep the country switch and existing issuing behavior covered. This is
-the prerequisite for product changes; the present working tree is not a stable
-release baseline.
+The Saudi module relocation is complete and the repository is on a clean standalone baseline. Run the full test suite, migration checks on a fresh database, and the configured conformance jobs in a PHP 8.4+ environment before each release.
 
-**Done when:** a clean checkout builds and deploys, all required checks pass,
-and an invoice can be drafted and issued in each enabled test jurisdiction.
+**Done when:** a clean checkout builds and deploys, all required checks pass, and an invoice can be drafted and issued in each enabled test jurisdiction.
 
 ### 1. Make the first session useful and honest
 
@@ -50,14 +45,9 @@ controlled sandbox demonstration separately from live taxpayer filing.
 save a draft without operator guidance. The UI never presents sandbox or
 unconnected-provider output as live accepted filing.
 
-### 2. Complete the draft-to-delivery journey
+### 2. Complete the draft-to-delivery journey (Partially Complete)
 
-Add a portal edit action for a saved draft; the portal currently has draft
-creation and issue routes but no draft edit route. Make the common first-invoice
-form shorter: start with buyer, items, date, and invoice type; reveal fields
-needed for a selected tax or document scenario. Preserve the detailed form for
-advanced cases. Before issue, show a review of the frozen amounts and explain
-that issued documents cannot be edited.
+A portal draft edit route now exists (`GET /portal/invoices/{invoiceId}/edit`). Continue refining the first-invoice form: start with buyer, items, date, and invoice type; reveal fields needed for a selected tax or document scenario while preserving the detailed form for advanced cases. Before issue, show a review of the frozen amounts and explain that issued documents cannot be edited.
 
 On the invoice page, present a plain-language timeline: draft, issued, filing
 attempt, accepted/rejected, and delivered. Show the next action on failures.
@@ -69,25 +59,11 @@ show provider delivery and acknowledgement state when a provider exists.
 test invoice without learning internal status names; a blocked or rejected
 invoice says what happened and what can be done next.
 
-### 3. Add customer payments and outstanding balances
+### 3. Add customer payments and outstanding balances (Implemented in Books Domain)
 
-Create a separate customer-payment record under the Invoice domain. Do not
-reuse `payments`: that table records Masaar subscription payments. Start with
-manual recording of one payment against one issued invoice, a reference/date/
-method, partial payments, and an auditable reversal or correction. Derive the
-paid and outstanding amounts from payment records; do not change the signed
-invoice total, XML, hash, or compliance status when money arrives. Refuse
-allocations above the amount due and cross-organization invoice IDs. Use
-decimal arithmetic and lock the invoice while recording a payment.
+Tenant receivables, customer payments, purchases, vouchers, deemed supplies, bad-debt relief, and VAT return drafting are implemented under `app/Domains/Books/`, separate from `payments` (platform subscriptions). Keep payment records describing settlement only without altering signed invoices, XML, hashes, or compliance status.
 
-Show amount due on invoice detail and list, and add paid, partial, unpaid, and
-overdue filters. Define a due date for countries and document types where the
-product offers overdue tracking; do not infer one silently from issue date.
-Multi-invoice allocations, overpayments, refunds, bank feeds, and accounting
-entries can follow after a demonstrated need.
-
-**Done when:** a business can answer who owes it money, record a partial or
-full payment, and correct a mistaken record without altering the legal invoice.
+**Done when:** a business can answer who owes it money, record a partial or full payment, and correct a mistaken record without altering the legal invoice.
 
 ### 4. Validate a customer release
 

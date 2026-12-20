@@ -6,8 +6,8 @@ A high-performance, bilingual (Arabic & English) compliance and e-invoicing plat
 
 | Country | Authority | Protocol & Standards | Status |
 |---|---|---|---|
-| **Saudi Arabia** | ZATCA (Fatoora) | Phase 2 Clearance & Reporting, UBL 2.1, ECDSA secp256k1, SHA-256 Hash Chaining, Cryptographic QR | Production Ready |
-| **United Arab Emirates** | MoF / FTA | Peppol PINT AE (AS4 / ASP Integration) | Pre-mandate & Pipeline Complete |
+| **Saudi Arabia** | ZATCA (Fatoora) | Phase 2 Clearance & Reporting, UBL 2.1, ECDSA secp256k1, SHA-256 Hash Chaining, Cryptographic QR | Code Complete (Sandbox Verified; Taxpayer Pilot Pending) |
+| **United Arab Emirates** | MoF / FTA | Peppol PINT AE (AS4 / ASP Integration) | Pipeline & Simulator Complete (Disabled by Default; ASP Pending) |
 
 ## Capabilities
 
@@ -47,4 +47,4 @@ Full architectural guides, API specs, and deployment documentation are available
 
 ## License
 
-Commercial use requires registration. See [LICENSE](LICENSE) and [TERMS](TERMS.md).
+Commercial use requires registration under the Masaar Controlled Open Source License (COSL) v1.0 (`proprietary` in `composer.json`). See [LICENSE](LICENSE) and [TERMS](TERMS.md).
