@@ -118,6 +118,24 @@ class AuthThrottleTest extends TestCase
     }
 
     /**
+     * Health probes are unauthenticated reads with their own budget and must
+     * not exhaust the login limit for the same IP address.
+     */
+    public function test_health_probes_spare_login_budget(): void
+    {
+        User::factory()->create(['email' => 'probe-user@example.test']);
+
+        for ($attempt = 0; $attempt < 25; $attempt++) {
+            $this->getJson('/api/health')->assertOk();
+        }
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'probe-user@example.test',
+            'password' => 'password',
+        ])->assertSuccessful();
+    }
+
+    /**
      * A limit that refused a correct password would lock users out, so the
      * first attempt has to be answered on its merits.
      */

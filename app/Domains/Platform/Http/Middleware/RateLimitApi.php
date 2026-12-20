@@ -121,7 +121,9 @@ class RateLimitApi
 
         return $userId !== null
             ? "rate:user:{$userId}:{$band}"
-            : "rate:ip:{$request->ip()}:anonymous";
+            : ($band === 'read'
+                ? "rate:ip:{$request->ip()}:anonymous:read"
+                : "rate:ip:{$request->ip()}:anonymous");
     }
 
     /** No tenant and no user: nothing to attribute the traffic to. */
